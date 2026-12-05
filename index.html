@@ -56,10 +56,7 @@
     <section class="glass-card auth-card glow-blue">
       <h2 id="auth-title" class="card-title"></h2>
       <p id="auth-subtitle" class="card-desc"></p>
-
-      <!-- Environment / Localhost Diagnostics Box -->
       <div id="env-warning-box" class="env-warning-box hidden"></div>
-
       <div id="auth-error-box" class="error-box hidden"></div>
 
       <div class="auth-actions">
@@ -107,9 +104,8 @@
     </header>
 
     <div class="workspace-grid">
-      <!-- LEFT SIDEBAR: Pairing Code + Device List -->
+      <!-- LEFT SIDEBAR -->
       <aside id="sidebar-pane" class="sidebar-pane">
-        <!-- Generate Pairing Code Card -->
         <section class="glass-card glow-blue">
           <div class="row-between">
             <div>
@@ -128,12 +124,11 @@
             </div>
             <div class="pairing-code-right">
               <span id="pairing-code-timer" class="pill-badge badge-emerald mono">10:00</span>
-              <button id="btn-copy-code" class="btn btn-mini" type="button">Copy</button>
+              <button id="btn-copy-code" class="btn-mini" type="button">Copy</button>
             </div>
           </div>
         </section>
 
-        <!-- My Devices List -->
         <section class="devices-section">
           <div class="row-between section-header">
             <h2 id="lbl-my-devices" class="section-title"></h2>
@@ -143,7 +138,7 @@
         </section>
       </aside>
 
-      <!-- RIGHT MAIN PANE: Device Detail & Remote Controls -->
+      <!-- RIGHT MAIN PANE -->
       <section id="detail-pane" class="detail-pane">
         <div id="detail-empty-state" class="glass-card empty-workspace">
           <div class="empty-icon">📱</div>
@@ -166,10 +161,12 @@
             </div>
           </div>
 
-          <!-- 4-Tab Bar -->
+          <!-- 6-Tab Bar -->
           <nav class="segmented-tabs" role="tablist">
             <button class="tab-btn active" data-tab="CONTROLS" type="button"></button>
             <button class="tab-btn" data-tab="LIVE_VIEW" type="button"></button>
+            <button class="tab-btn" data-tab="PRE_RECORDED" type="button"></button>
+            <button class="tab-btn" data-tab="LOCATION" type="button"></button>
             <button class="tab-btn" data-tab="ANALYTICS" type="button"></button>
             <button class="tab-btn" data-tab="HEALTH_LOGS" type="button"></button>
           </nav>
@@ -199,7 +196,6 @@
               </button>
             </div>
 
-            <!-- Sliders -->
             <div class="glass-card stack-gap">
               <div class="slider-group">
                 <div class="row-between">
@@ -227,9 +223,16 @@
             </div>
 
             <div class="two-col-grid">
-              <!-- TTS -->
+              <!-- Bangla / EN TTS -->
               <div class="glass-card stack-gap">
-                <h3 id="lbl-tts-title" class="card-title"></h3>
+                <div class="row-between wrap-gap">
+                  <h3 id="lbl-tts-title" class="card-title"></h3>
+                  <div class="segmented-lang">
+                    <button class="seg-chip active" data-tts-lang="AUTO" type="button">Auto</button>
+                    <button class="seg-chip" data-tts-lang="BN" type="button">বাংলা</button>
+                    <button class="seg-chip" data-tts-lang="EN" type="button">EN</button>
+                  </div>
+                </div>
                 <textarea id="input-tts" rows="2" class="glass-input"></textarea>
                 <button id="btn-send-tts" class="btn btn-primary btn-full" type="button"></button>
               </div>
@@ -242,12 +245,18 @@
               </div>
             </div>
 
-            <!-- Interactive Highlight Touchpad -->
+            <!-- Interactive Highlight Touchpad + Screenshot Sync -->
             <div class="glass-card stack-gap">
-              <h3 id="lbl-draw-title" class="card-title"></h3>
-              <p id="lbl-draw-hint" class="card-desc"></p>
+              <div class="row-between wrap-gap">
+                <div>
+                  <h3 id="lbl-draw-title" class="card-title"></h3>
+                  <p id="lbl-draw-hint" class="card-desc"></p>
+                </div>
+                <button id="btn-highlight-shot-sync" class="btn btn-primary shrink-0" type="button">📸 Screenshot Sync</button>
+              </div>
               <div class="touchpad-wrapper">
                 <div id="highlight-touchpad" class="highlight-touchpad" title="Click/Tap to highlight Receiver screen">
+                  <img id="highlight-bg-img" class="highlight-bg-img hidden" alt="Synced Screen" />
                   <div class="touchpad-notch"></div>
                   <div id="highlight-marker" class="highlight-marker hidden"></div>
                 </div>
@@ -259,9 +268,12 @@
           <!-- TAB 2: LIVE VIEW -->
           <div id="tab-LIVE_VIEW" class="tab-panel hidden">
             <div class="glass-card glow-cyan stack-gap">
-              <div class="row-between">
+              <div class="row-between wrap-gap">
                 <h3 id="lbl-live-title" class="card-title"></h3>
-                <span id="live-source-badge" class="pill-badge badge-cyan mono">IDLE</span>
+                <div class="row-gap">
+                  <button id="btn-toggle-live-audio" class="btn-mini" type="button">🔊 Listen Live Audio</button>
+                  <span id="live-source-badge" class="pill-badge badge-cyan mono">IDLE</span>
+                </div>
               </div>
               <div class="live-canvas-box">
                 <img id="live-frame-img" class="live-frame-img hidden" alt="Live Remote Preview" />
@@ -283,6 +295,45 @@
               <div class="row-gap wrap-gap">
                 <button id="btn-cam-back" class="btn btn-outline flex-1" type="button"></button>
                 <button id="btn-cam-front" class="btn btn-outline flex-1" type="button"></button>
+              </div>
+              <div class="row-gap wrap-gap">
+                <button id="btn-audio-only-live" class="btn btn-outline flex-1" type="button"></button>
+                <button id="btn-live-record-clip" class="btn btn-emerald flex-1" type="button"></button>
+              </div>
+            </div>
+
+            <!-- Video Quality, FPS & Bitrate Profiles -->
+            <div class="glass-card stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-stream-quality" class="card-title"></h3>
+                <span id="val-stream-profile-badge" class="pill-badge badge-cyan mono">SMOOTH</span>
+              </div>
+              <div class="profiles-row">
+                <button class="profile-btn" data-profile="DATA_SAVER" data-q="20" data-fps="0.8" data-kbps="100" type="button">DATA SAVER</button>
+                <button class="profile-btn active" data-profile="SMOOTH" data-q="35" data-fps="1.5" data-kbps="250" type="button">SMOOTH</button>
+                <button class="profile-btn" data-profile="BALANCED" data-q="55" data-fps="2.5" data-kbps="700" type="button">BALANCED</button>
+                <button class="profile-btn" data-profile="HIGH" data-q="80" data-fps="4.0" data-kbps="1800" type="button">HIGH</button>
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label for="slider-stream-quality">Quality</label>
+                  <span id="val-stream-quality" class="mono accent-cyan">35%</span>
+                </div>
+                <input id="slider-stream-quality" type="range" min="10" max="95" value="35" />
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label for="slider-stream-fps">Target FPS</label>
+                  <span id="val-stream-fps" class="mono accent-blue">1.5 fps</span>
+                </div>
+                <input id="slider-stream-fps" type="range" min="0.3" max="10" step="0.1" value="1.5" />
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label for="slider-stream-bitrate">Target Bitrate</label>
+                  <span id="val-stream-bitrate" class="mono accent-emerald">250 kbps</span>
+                </div>
+                <input id="slider-stream-bitrate" type="range" min="30" max="5000" step="10" value="250" />
               </div>
             </div>
 
@@ -306,7 +357,69 @@
             </div>
           </div>
 
-          <!-- TAB 3: ANALYTICS -->
+          <!-- TAB 3: PRE-RECORDED (10-min auto-delete + storage meter) -->
+          <div id="tab-PRE_RECORDED" class="tab-panel hidden">
+            <div class="glass-card glow-amber stack-xs">
+              <h3 id="lbl-prerec-title" class="card-title"></h3>
+              <p id="lbl-prerec-notice" class="card-desc accent-amber"></p>
+            </div>
+
+            <div class="glass-card stack-xs">
+              <div class="row-between wrap-gap">
+                <strong id="lbl-storage-meter-1" class="card-title"></strong>
+                <span id="val-storage-meter-1" class="mono accent-cyan">0 KB / 1.00 GB</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-storage-meter-1" class="progress-fill bg-emerald" style="width: 1%;"></div>
+              </div>
+            </div>
+
+            <div class="glass-card glow-blue stack-gap">
+              <div class="two-col-grid">
+                <button id="btn-prerec-screenshot" class="btn btn-primary" type="button"></button>
+                <button id="btn-prerec-audio" class="btn btn-emerald" type="button"></button>
+                <button id="btn-prerec-cam-back" class="btn btn-outline" type="button"></button>
+                <button id="btn-prerec-cam-front" class="btn btn-outline" type="button"></button>
+              </div>
+            </div>
+
+            <div id="prerec-list" class="stack-gap"></div>
+          </div>
+
+          <!-- TAB 4: LOCATION -->
+          <div id="tab-LOCATION" class="tab-panel hidden">
+            <div class="glass-card glow-emerald stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-loc-section-title" class="card-title"></h3>
+                <span id="val-loc-online-badge" class="pill-badge"></span>
+              </div>
+              <p id="lbl-loc-section-desc" class="card-desc"></p>
+
+              <div class="two-col-grid">
+                <div class="glass-stat">
+                  <div class="stat-label">Latitude / Longitude</div>
+                  <div id="val-loc-coords" class="stat-val accent-cyan mono">--</div>
+                </div>
+                <div class="glass-stat">
+                  <div class="stat-label">Accuracy</div>
+                  <div id="val-loc-acc" class="stat-val accent-amber mono">--</div>
+                </div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-loc-updated-at" class="stat-label"></div>
+                <div id="val-loc-updated-at" class="stat-val accent-emerald mono">--</div>
+              </div>
+
+              <iframe id="location-map-frame" class="location-map-frame hidden" title="Receiver Location Map" loading="lazy"></iframe>
+
+              <div class="row-gap wrap-gap">
+                <button id="btn-refresh-location" class="btn btn-primary flex-1" type="button"></button>
+                <a id="btn-open-maps" class="btn btn-outline flex-1" target="_blank" rel="noopener noreferrer"></a>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 5: ANALYTICS -->
           <div id="tab-ANALYTICS" class="tab-panel hidden">
             <h3 id="lbl-live-speed" class="section-title"></h3>
             <div class="two-col-grid">
@@ -320,7 +433,21 @@
               </div>
             </div>
 
+            <!-- Calendar / Day Switcher -->
+            <div class="glass-card glow-blue stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-calendar-title" class="card-title"></h3>
+                <input id="analytics-date-picker" class="glass-date-input mono" type="date" />
+              </div>
+              <div id="analytics-day-chips" class="day-chips-row"></div>
+            </div>
+
             <h3 id="lbl-daily-data" class="section-title"></h3>
+            <div class="glass-stat">
+              <div id="lbl-total-screen-time" class="stat-label"></div>
+              <div id="val-total-screen-time" class="stat-val accent-cyan mono">0m</div>
+            </div>
+
             <div class="stats-grid-4">
               <div class="glass-stat">
                 <div id="lbl-wifi-dl" class="stat-label"></div>
@@ -364,8 +491,31 @@
             <div id="top-apps-list" class="stack-gap"></div>
           </div>
 
-          <!-- TAB 4: HEALTH & LOGS -->
+          <!-- TAB 6: HEALTH & LOGS -->
           <div id="tab-HEALTH_LOGS" class="tab-panel hidden">
+            <!-- Uninstall Protection Card -->
+            <div id="uninstall-block-card" class="glass-card stack-xs">
+              <div class="row-between">
+                <h3 id="lbl-uninstall-title" class="card-title"></h3>
+                <label class="glass-switch" aria-label="Uninstall Block Protection">
+                  <input id="toggle-uninstall-block" type="checkbox" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <p id="lbl-uninstall-desc" class="card-desc"></p>
+            </div>
+
+            <!-- Firebase Storage Meter Card -->
+            <div class="glass-card stack-xs">
+              <div class="row-between wrap-gap">
+                <strong id="lbl-storage-meter-2" class="card-title"></strong>
+                <span id="val-storage-meter-2" class="mono accent-cyan">0 KB / 1.00 GB</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-storage-meter-2" class="progress-fill bg-emerald" style="width: 1%;"></div>
+              </div>
+            </div>
+
             <div id="perm-health-card" class="glass-card stack-gap">
               <div class="row-between">
                 <h3 id="lbl-perm-health" class="card-title"></h3>

@@ -16,6 +16,7 @@ import {
   doc,
   setDoc,
   updateDoc,
+  deleteDoc,
   query,
   where,
   onSnapshot,
@@ -33,6 +34,7 @@ const firebaseConfig = {
 };
 
 const DATABASE_ID = "ai-studio-android-shieldsy-2fb6aa4d-0326-4e6e-a000-a610993e91ac";
+const SPARK_FREE_STORAGE_BYTES = 1024 * 1024 * 1024; // 1 GiB Spark Free Tier
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -51,8 +53,7 @@ const STRINGS = {
     localHelpSummary: "লোকাল সার্ভার ও ক্রোমে Google Sign-In সমস্যার সমাধান",
     localHelpBody: `
       <div><strong>১. ফাইল ডিরেক্টলি (file://) খুলবেন না:</strong> ফোনে <span class="code-chip">Termux</span>, <span class="code-chip">Acode</span> বা পিসিতে <span class="code-chip">python3 -m http.server 8080</span> চালিয়ে ব্রাউজারে অবশ্যই <span class="code-chip">http://localhost:8080</span> ওপেন করুন।</div>
-      <div><strong>২. 127.0.0.1 বা 192.168.x.x এ ব্লক হলে:</strong> একই ফোনে চালালে URL-এ <span class="code-chip">127.0.0.1</span> এর বদলে <span class="code-chip">http://localhost:8080</span> ব্যবহার করুন (Firebase ডিফল্টভাবে localhost অনুমোদন করে)।</div>
-      <div><strong>৩. GitHub Pages এ পাবলিশ করলে:</strong> Firebase Console → Authentication → Settings → Authorized domains-এ আপনার <span class="code-chip">username.github.io</span> যোগ করলেই স্থায়ীভাবে কাজ করবে।</div>
+      <div><strong>২. GitHub Pages এ পাবলিশ করলে:</strong> Firebase Console → Authentication → Settings → Authorized domains-এ আপনার <span class="code-chip">username.github.io</span> যোগ করলেই স্থায়ীভাবে কাজ করবে।</div>
     `,
     adminTitle: "অ্যাডমিন প্যানেল (Web)",
     signOut: "সাইন আউট",
@@ -63,10 +64,12 @@ const STRINGS = {
     myDevices: "আমার ডিভাইসসমূহ",
     noDevices: "এখনো কোনো ডিভাইস যুক্ত নেই। উপরে '+ নতুন কোড' চেপে রিসিভার অ্যাপে কোড দিন।",
     selectDeviceTitle: "একটি ডিভাইস নির্বাচন করুন",
-    selectDeviceDesc: "বাম পাশের তালিকা থেকে যেকোনো যুক্ত ডিভাইস সিলেক্ট করলে রিমোট কন্ট্রোল, লাইভ ভিউ, ডেটা ও অডিট লগ দেখাবে।",
+    selectDeviceDesc: "বাম পাশের তালিকা থেকে যেকোনো যুক্ত ডিভাইস সিলেক্ট করলে রিমোট কন্ট্রোল, লাইভ ভিউ, প্রি-রেকর্ডড, লোকেশন ও অ্যানালিটিক্স দেখাবে।",
     tabs: {
       CONTROLS: "কন্ট্রোল",
       LIVE_VIEW: "লাইভ ভিউ",
+      PRE_RECORDED: "প্রি-রেকর্ডড",
+      LOCATION: "লোকেশন",
       ANALYTICS: "ডেটা ও অ্যাপ",
       HEALTH_LOGS: "হেলথ ও লগ"
     },
@@ -80,39 +83,66 @@ const STRINGS = {
     volMedia: "মিডিয়া ভলিউম",
     volRing: "রিংটোন ভলিউম",
     brightness: "স্ক্রিন ব্রাইটনেস",
-    ttsTitle: "ভয়েস মেসেজ (TTS)",
-    ttsHint: "রিসিভার ফোনের স্পিকারে বলার জন্য মেসেজ লিখুন...",
+    ttsTitle: "ভয়েস মেসেজ (বাংলা / EN TTS)",
+    ttsHint: "বাংলা বা ইংরেজিতে রিসিভার স্পিকারে বলার জন্য লিখুন...",
     sendSpeech: "স্পিকারে শোনান",
     lostTitle: "লস্ট মোড (Lost Mode)",
     lostHint: "লক স্ক্রিনে দেখানোর জরুরি মেসেজ ও নম্বর লিখুন...",
     activateLost: "লস্ট মোড চালু করুন",
     disableLost: "লস্ট মোড বন্ধ করুন",
-    drawTitle: "রিমোট ড্রয়িং ও হাইলাইট",
-    drawHint: "নিচের স্ক্রিন প্যাডে ক্লিক/ট্যাপ করলে রিসিভার ফোনের স্ক্রিনে সাথে সাথে হাইলাইট বৃত্ত দেখাবে",
+    drawTitle: "রিমোট ড্রয়িং ও হাইলাইট (স্ক্রিনশট সহ)",
+    drawHint: "'Screenshot Sync' চেপে লাইভ স্ক্রিন আনুন, তারপর নির্দিষ্ট জায়গায় ক্লিক/ট্যাপ করে হাইলাইট করুন",
+    highlightSync: "📸 স্ক্রিনশট সিঙ্ক",
     clearHighlight: "হাইলাইট মুছুন",
-    liveTitle: "লাইভ স্ক্রিন ও ক্যামেরা প্রিভিউ",
+    liveTitle: "লাইভ স্ক্রিন, ক্যামেরা ও অডিও প্রিভিউ",
     micLevel: "মাইক্রোফোন লেভেল",
+    listenLiveAudio: "🔊 লাইভ অডিও শুনুন",
+    muteLiveAudio: "🔇 সাউন্ড মিউট",
     reqScreen: "স্ক্রিন শেয়ার রিকোয়েস্ট",
     stopStream: "বন্ধ করুন",
     camBack: "ব্যাক ক্যামেরা",
     camFront: "ফ্রন্ট ক্যামেরা",
+    audioLiveStart: "🎙️ শুধু লাইভ অডিও",
+    audioLiveStop: "⏹ অডিও লাইভ বন্ধ",
+    recordFromLive: "⏺ অডিও রেকর্ড",
+    stopAudioRecord: "⏹ রেকর্ড থামান ও পাঠান",
+    streamQuality: "ভিডিও কোয়ালিটি, FPS ও বিটরেট প্রোফাইল",
     battery: "ব্যাটারি",
     ram: "র‍্যাম",
     storage: "স্টোরেজ",
     location: "লোকেশন",
+    prerecTitle: "প্রি-রেকর্ডড (তাৎক্ষণিক ক্যাপচার ও অডিও)",
+    prerecNotice: "⚠️ সতর্কতা: প্রতিটি ফাইল Firebase-এ মাত্র ১০ মিনিট থাকবে এবং ১০ মিনিট পর স্বয়ংক্রিয়ভাবে ডিলিট হয়ে যাবে। প্রয়োজনে ১০ মিনিটের মধ্যে ডাউনলোড করে নিন।",
+    storageMeter: "Firebase ক্লাউড স্টোরেজ ব্যবহার (1 GB Spark ফ্রি)",
+    takeScreenshot: "📸 স্ক্রিনশট তুলুন",
+    startAudioRec: "🎙️ অডিও রেকর্ড শুরু",
+    takeBackPhoto: "📷 ব্যাক ক্যামেরা ছবি",
+    takeFrontPhoto: "🤳 ফ্রন্ট ক্যামেরা ছবি",
+    download: "⬇ ডাউনলোড",
+    deleteBtn: "🗑 ডিলিট",
+    noPrerec: "এখনো কোনো প্রি-রেকর্ডড ফাইল নেই। উপরের বাটন চেপে স্ক্রিনশট, ছবি বা অডিও ক্যাপচার করুন।",
+    locSectionTitle: "লোকেশন ও ১-মিনিট ট্র্যাকার (অফলাইনেও সেভ)",
+    locSectionDesc: "প্রতি ১ মিনিটে GPS লোকেশন অটো-আপডেট হয়। ফোন অফলাইন হলেও সর্বশেষ লোকেশন ও সময় স্থায়ীভাবে সংরক্ষিত থাকে।",
+    locUpdatedAt: "সর্বশেষ লোকেশন আপডেট",
+    refreshLocation: "🔄 এখনই লোকেশন নিন",
+    openMaps: "🗺️ Google Maps-এ দেখুন",
     liveSpeed: "রিয়েল-টাইম নেটওয়ার্ক স্পিড",
     dlSpeed: "ডাউনলোড স্পিড",
     ulSpeed: "আপলোড স্পিড",
-    dailyData: "আজকের ডেটা ব্যবহার (Wi-Fi ও Mobile)",
+    calendarTitle: "ক্যালেন্ডার / দিন পরিবর্তন করুন",
+    dailyData: "দৈনিক ডেটা ব্যবহার (Wi-Fi ও Mobile)",
+    totalScreenTime: "মোট স্ক্রিন টাইম",
     wifiDl: "Wi-Fi ডাউনলোড",
     wifiUl: "Wi-Fi আপলোড",
     mobDl: "মোবাইল ডাউনলোড",
     mobUl: "মোবাইল আপলোড",
-    totalToday: "আজকের মোট ডেটা",
+    totalToday: "মোট ডেটা",
     retentionTitle: "অটো-ডিলিট রিটেনশন টাইমার",
     daysUnit: "দিন পর অটো-ডিলিট",
     appUsage: "প্রতি অ্যাপের ব্যবহার ও ডেটা",
-    noUsageYet: "রিসিভার ফোনে Usage Access চালু থাকলে এখানে প্রতিটি অ্যাপের সময় ও ডেটা দেখাবে।",
+    noUsageYet: "এই দিনের কোনো ডেটা নেই (রিসিভারে Usage Access চালু আছে কিনা দেখুন)।",
+    uninstallTitle: "অ্যাপ আনইনস্টল ব্লক প্রোটেকশন",
+    uninstallDesc: "চালু থাকলে রিসিভার ফোনে ShieldSync আনইনস্টল বা Device Admin বন্ধ করা আটকাবে (বন্ধ করতে এখান থেকেই অফ করুন)।",
     permHealth: "পারমিশন হেলথ মনিটর",
     healthy: "সুরক্ষিত",
     issues: "সমস্যা",
@@ -130,8 +160,7 @@ const STRINGS = {
     localHelpSummary: "Local Server & Chrome Google Sign-In Fix Guide",
     localHelpBody: `
       <div><strong>1. Never open via file://:</strong> Start a local server (e.g. <span class="code-chip">python3 -m http.server 8080</span>) and open <span class="code-chip">http://localhost:8080</span> in Chrome.</div>
-      <div><strong>2. Blocked on 127.0.0.1 or LAN IP?</strong> Always use <span class="code-chip">http://localhost:8080</span> on the same phone/PC — Firebase Auth pre-authorizes <span class="code-chip">localhost</span> by default.</div>
-      <div><strong>3. Publishing on GitHub Pages:</strong> Add <span class="code-chip">username.github.io</span> in Firebase Console → Authentication → Settings → Authorized domains.</div>
+      <div><strong>2. Publishing on GitHub Pages:</strong> Add <span class="code-chip">username.github.io</span> in Firebase Console → Authentication → Settings → Authorized domains.</div>
     `,
     adminTitle: "Web Admin Panel",
     signOut: "Sign Out",
@@ -142,10 +171,12 @@ const STRINGS = {
     myDevices: "My Devices",
     noDevices: "No paired devices yet. Click '+ New Code' above and enter it in the Receiver app.",
     selectDeviceTitle: "Select a Device",
-    selectDeviceDesc: "Pick any paired Receiver device on the left to open remote controls, live view, data analytics, and audit logs.",
+    selectDeviceDesc: "Pick any paired Receiver device on the left to open remote controls, live view, pre-recorded captures, location, and analytics.",
     tabs: {
       CONTROLS: "Controls",
       LIVE_VIEW: "Live View",
+      PRE_RECORDED: "Pre-Recorded",
+      LOCATION: "Location",
       ANALYTICS: "Data & Apps",
       HEALTH_LOGS: "Health & Logs"
     },
@@ -159,39 +190,66 @@ const STRINGS = {
     volMedia: "Media Volume",
     volRing: "Ring Volume",
     brightness: "Brightness",
-    ttsTitle: "Voice Alert (TTS)",
-    ttsHint: "Type a message to speak on Receiver speaker...",
+    ttsTitle: "Voice Alert (Bangla / EN TTS)",
+    ttsHint: "Type Bangla or English message to speak on Receiver...",
     sendSpeech: "Speak Now",
     lostTitle: "Lost Mode",
     lostHint: "Emergency lock banner & contact info...",
     activateLost: "Activate Lost Mode",
     disableLost: "Disable Lost Mode",
-    drawTitle: "Remote Drawing & Highlight",
-    drawHint: "Click or tap anywhere on the screen pad below to project a highlight ring on the Receiver phone",
+    drawTitle: "Remote Highlight + Screenshot Sync",
+    drawHint: "Click 'Screenshot Sync' to pull live phone screen here, then click any exact spot to highlight it",
+    highlightSync: "📸 Screenshot Sync",
     clearHighlight: "Clear Highlight",
-    liveTitle: "Live Screen & Camera Preview",
+    liveTitle: "Live Screen, Camera & Audio Preview",
     micLevel: "Mic Input Level",
+    listenLiveAudio: "🔊 Listen Live Audio",
+    muteLiveAudio: "🔇 Mute Audio",
     reqScreen: "Request Screen Share",
     stopStream: "Stop",
     camBack: "Back Camera",
     camFront: "Front Camera",
+    audioLiveStart: "🎙️ Audio Only Live",
+    audioLiveStop: "⏹ Stop Audio Live",
+    recordFromLive: "⏺ Record Audio Clip",
+    stopAudioRecord: "⏹ Stop & Send Clip",
+    streamQuality: "Video Quality, FPS & Bitrate Profiles",
     battery: "Battery",
     ram: "RAM",
     storage: "Storage",
     location: "Location",
+    prerecTitle: "Pre-Recorded (Instant Capture & Audio)",
+    prerecNotice: "⚠️ Notice: Each file remains on Firebase for 10 minutes and auto-deletes automatically. Download within 10 minutes if needed.",
+    storageMeter: "Firebase Cloud Storage Usage (1 GB Spark Free)",
+    takeScreenshot: "📸 Snap Screenshot",
+    startAudioRec: "🎙️ Record Audio",
+    takeBackPhoto: "📷 Back Cam Photo",
+    takeFrontPhoto: "🤳 Front Cam Photo",
+    download: "⬇ Download",
+    deleteBtn: "🗑 Delete",
+    noPrerec: "No captured files yet. Click any button above to capture a screenshot, photo, or audio clip.",
+    locSectionTitle: "Location & 1-Min Auto Tracker (Saved Offline)",
+    locSectionDesc: "Auto-syncs GPS coordinates every 1 minute. Last valid coordinates and timestamp stay preserved even when the phone is offline.",
+    locUpdatedAt: "Last Location Updated",
+    refreshLocation: "🔄 Refresh Location Now",
+    openMaps: "🗺️ Open in Google Maps",
     liveSpeed: "Real-Time Network Speed",
     dlSpeed: "Download",
     ulSpeed: "Upload",
-    dailyData: "Today's Data Usage (Wi-Fi & Mobile)",
+    calendarTitle: "Calendar / Switch Day",
+    dailyData: "Daily Data Usage (Wi-Fi & Mobile)",
+    totalScreenTime: "Total Screen Time",
     wifiDl: "Wi-Fi DL",
     wifiUl: "Wi-Fi UL",
     mobDl: "Mobile DL",
     mobUl: "Mobile UL",
-    totalToday: "Total Today",
+    totalToday: "Total Data",
     retentionTitle: "Auto-Delete Retention Timer",
     daysUnit: "days auto-delete",
     appUsage: "Per-App Screen Time & Data",
-    noUsageYet: "Grant Usage Access on Receiver to populate per-app screen time & data.",
+    noUsageYet: "No usage records found for this date (ensure Usage Access is granted on Receiver).",
+    uninstallTitle: "Block App Uninstall Protection",
+    uninstallDesc: "Prevents unauthorized uninstallation or Device Admin removal on Receiver until disabled here.",
     permHealth: "Permission Health Monitor",
     healthy: "Healthy",
     issues: "Issues",
@@ -209,6 +267,14 @@ const state = {
   devices: [],
   selectedDeviceId: localStorage.getItem("shieldsync_web_selected_dev") || null,
   activeTab: "CONTROLS",
+  ttsLang: "AUTO",
+  listenLiveAudio: false,
+  audioCtx: null,
+  nextAudioPlayTime: 0,
+  lastAudioSeq: -1,
+  dailyUsageList: [],
+  selectedDateKey: null,
+  preRecordedItems: [],
   pairingCode: null,
   pairingTimerInterval: null,
   unsubDevices: null,
@@ -248,10 +314,52 @@ function formatDurationMs(ms) {
   return `${totalSec}s`;
 }
 
+function formatDateTime(ms) {
+  const n = Number(ms) || 0;
+  if (n <= 0) return state.lang === "BN" ? "এখনো সিঙ্ক হয়নি" : "Waiting for GPS fix";
+  const d = new Date(n);
+  const diffMin = Math.floor((Date.now() - n) / 60000);
+  const rel = diffMin <= 0 ? (state.lang === "BN" ? "এইমাত্র" : "just now") : `${diffMin}m ago`;
+  return `${d.toLocaleString()} (${rel})`;
+}
+
 function genId(prefix) {
   const arr = new Uint8Array(8);
   crypto.getRandomValues(arr);
   return `${prefix}_${Array.from(arr, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
+
+function playLivePcm8Base64(b64, seq, sampleRate = 11025) {
+  if (!state.listenLiveAudio || !b64 || seq <= state.lastAudioSeq) return;
+  state.lastAudioSeq = seq;
+  try {
+    if (!state.audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      state.audioCtx = new AC();
+      state.nextAudioPlayTime = state.audioCtx.currentTime;
+    }
+    if (state.audioCtx.state === "suspended") {
+      state.audioCtx.resume();
+    }
+    const bin = atob(b64);
+    const len = bin.length;
+    if (len === 0) return;
+    const rate = Math.max(8000, Math.min(44100, Number(sampleRate) || 11025));
+    const buffer = state.audioCtx.createBuffer(1, len, rate);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      channel[i] = (bin.charCodeAt(i) - 128) / 128.0;
+    }
+    const src = state.audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(state.audioCtx.destination);
+    const now = state.audioCtx.currentTime;
+    if (state.nextAudioPlayTime < now || state.nextAudioPlayTime - now > 1.5) {
+      state.nextAudioPlayTime = now + 0.04;
+    }
+    src.start(state.nextAudioPlayTime);
+    state.nextAudioPlayTime += buffer.duration;
+  } catch (_) {}
 }
 
 function checkLocalEnvironment() {
@@ -262,8 +370,8 @@ function checkLocalEnvironment() {
   if (protocol === "file:") {
     box.classList.remove("hidden");
     box.innerHTML = bn
-      ? `⚠️ <strong>সতর্কতা:</strong> আপনি ফাইলটি সরাসরি <span class="code-chip">file://</span> দিয়ে খুলেছেন। Google Sign-In নিরাপত্তার কারণে <span class="code-chip">file://</span> ব্লক করে। ফোনে/পিসিতে লোকাল সার্ভার চালু করে <span class="code-chip">http://localhost:8080</span> ওপেন করুন।`
-      : `⚠️ <strong>Notice:</strong> Opened via <span class="code-chip">file://</span>. Google Sign-In blocks <span class="code-chip">file://</span>. Start a local HTTP server and open <span class="code-chip">http://localhost:8080</span>.`;
+      ? `⚠️ <strong>সতর্কতা:</strong> আপনি ফাইলটি সরাসরি <span class="code-chip">file://</span> দিয়ে খুলেছেন। লোকাল সার্ভার চালু করে <span class="code-chip">http://localhost:8080</span> ওপেন করুন।`
+      : `⚠️ <strong>Notice:</strong> Opened via <span class="code-chip">file://</span>. Start a local HTTP server and open <span class="code-chip">http://localhost:8080</span>.`;
     return;
   }
 
@@ -273,28 +381,17 @@ function checkLocalEnvironment() {
     box.innerHTML = "";
     const msg = document.createElement("div");
     msg.innerHTML = bn
-      ? `💡 লোকাল সার্ভারে <span class="code-chip">${hostname}</span> বদলে <span class="code-chip">localhost</span> ব্যবহার করলে Google Sign-In ব্লক হবে না:`
-      : `💡 Switch from <span class="code-chip">${hostname}</span> to <span class="code-chip">localhost</span> so Google Sign-In works immediately:`;
+      ? `💡 <span class="code-chip">${hostname}</span> বদলে <span class="code-chip">localhost</span> ব্যবহার করুন:`
+      : `💡 Switch to <span class="code-chip">localhost</span> for Google Sign-In:`;
     const switchBtn = document.createElement("button");
     switchBtn.type = "button";
-    switchBtn.className = "btn btn-mini";
+    switchBtn.className = "btn-mini";
     switchBtn.style.marginTop = "8px";
     switchBtn.textContent = bn ? "localhost এ যান →" : "Switch to localhost →";
     switchBtn.onclick = () => { window.location.href = fixedUrl; };
-    box.appendChild(msg);
-    box.appendChild(switchBtn);
+    box.append(msg, switchBtn);
     return;
   }
-
-  const isPrivateLan = /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(hostname);
-  if (isPrivateLan) {
-    box.classList.remove("hidden");
-    box.innerHTML = bn
-      ? `⚠️ লোকাল IP (<span class="code-chip">${hostname}</span>)-এ Chrome Google Sign-In ব্লক করতে পারে। একই ফোনে বা পিসিতে লোকাল সার্ভার চালালে <span class="code-chip">http://localhost${port ? ":" + port : ""}</span> ওপেন করুন, অথবা Firebase Console → Authorized domains-এ <span class="code-chip">${hostname}</span> যোগ করুন।`
-      : `⚠️ Chrome / Firebase blocks Google Sign-In on raw LAN IPs (<span class="code-chip">${hostname}</span>). Open <span class="code-chip">http://localhost${port ? ":" + port : ""}</span> on the host device or add this IP to Firebase Authorized domains.`;
-    return;
-  }
-
   box.classList.add("hidden");
 }
 
@@ -342,23 +439,42 @@ function applyTranslations() {
   $("input-lost-msg").placeholder = t.lostHint;
   $("lbl-draw-title").textContent = t.drawTitle;
   $("lbl-draw-hint").textContent = t.drawHint;
+  $("btn-highlight-shot-sync").textContent = t.highlightSync;
   $("btn-clear-highlight").textContent = t.clearHighlight;
 
   $("lbl-live-title").textContent = t.liveTitle;
   $("lbl-mic-level").textContent = t.micLevel;
+  $("btn-toggle-live-audio").textContent = state.listenLiveAudio ? t.muteLiveAudio : t.listenLiveAudio;
   $("btn-req-screen").textContent = t.reqScreen;
   $("btn-stop-stream").textContent = t.stopStream;
   $("btn-cam-back").textContent = t.camBack;
   $("btn-cam-front").textContent = t.camFront;
+  $("lbl-stream-quality").textContent = t.streamQuality;
   $("lbl-stat-battery").textContent = t.battery;
   $("lbl-stat-ram").textContent = t.ram;
   $("lbl-stat-storage").textContent = t.storage;
   $("lbl-stat-location").textContent = t.location;
 
+  $("lbl-prerec-title").textContent = t.prerecTitle;
+  $("lbl-prerec-notice").textContent = t.prerecNotice;
+  $("lbl-storage-meter-1").textContent = t.storageMeter;
+  $("lbl-storage-meter-2").textContent = t.storageMeter;
+  $("btn-prerec-screenshot").textContent = t.takeScreenshot;
+  $("btn-prerec-cam-back").textContent = t.takeBackPhoto;
+  $("btn-prerec-cam-front").textContent = t.takeFrontPhoto;
+
+  $("lbl-loc-section-title").textContent = t.locSectionTitle;
+  $("lbl-loc-section-desc").textContent = t.locSectionDesc;
+  $("lbl-loc-updated-at").textContent = t.locUpdatedAt;
+  $("btn-refresh-location").textContent = t.refreshLocation;
+  $("btn-open-maps").textContent = t.openMaps;
+
   $("lbl-live-speed").textContent = t.liveSpeed;
   $("lbl-dl-speed").textContent = t.dlSpeed;
   $("lbl-ul-speed").textContent = t.ulSpeed;
+  $("lbl-calendar-title").textContent = t.calendarTitle;
   $("lbl-daily-data").textContent = t.dailyData;
+  $("lbl-total-screen-time").textContent = t.totalScreenTime;
   $("lbl-wifi-dl").textContent = t.wifiDl;
   $("lbl-wifi-ul").textContent = t.wifiUl;
   $("lbl-mob-dl").textContent = t.mobDl;
@@ -367,6 +483,8 @@ function applyTranslations() {
   $("lbl-retention-title").textContent = t.retentionTitle;
   $("lbl-app-usage").textContent = t.appUsage;
 
+  $("lbl-uninstall-title").textContent = t.uninstallTitle;
+  $("lbl-uninstall-desc").textContent = t.uninstallDesc;
   $("lbl-perm-health").textContent = t.permHealth;
   $("btn-unlink-device").textContent = t.unlinkDevice;
   $("lbl-recent-cmds").textContent = t.recentCmds;
@@ -375,6 +493,8 @@ function applyTranslations() {
   checkLocalEnvironment();
   renderDevicesList();
   renderSelectedDeviceDetails();
+  renderDailyUsage();
+  renderPreRecordedList();
 }
 
 // ---------------- AUTH ----------------
@@ -387,17 +507,11 @@ function showAuthError(err) {
   box.classList.remove("hidden");
   if (code === "auth/unauthorized-domain") {
     box.innerHTML = bn
-      ? `<strong>ডোমেইন অনুমোদিত নয় (${host}):</strong><br/>১) Firebase Console → Authentication → Settings → <strong>Authorized domains</strong>-এ গিয়ে <span class="code-chip">${host}</span> যোগ করুন।<br/>২) অথবা লোকাল সার্ভারে <span class="code-chip">http://localhost:${window.location.port || "8080"}</span> দিয়ে খুলুন।`
-      : `<strong>Unauthorized Domain (${host}):</strong><br/>Add <span class="code-chip">${host}</span> in Firebase Console → Authentication → Settings → Authorized domains, or run via <span class="code-chip">http://localhost:${window.location.port || "8080"}</span>.`;
+      ? `<strong>ডোমেইন অনুমোদিত নয় (${host}):</strong> Firebase Console → Authentication → Settings → Authorized domains-এ <span class="code-chip">${host}</span> যোগ করুন।`
+      : `<strong>Unauthorized Domain (${host}):</strong> Add <span class="code-chip">${host}</span> in Firebase Console → Authentication → Authorized domains.`;
   } else if (code === "auth/popup-blocked" || code === "auth/cancelled-popup-request" || code === "auth/internal-error") {
     $("btn-google-redirect").classList.remove("hidden");
-    box.textContent = bn
-      ? "পপ-আপ লগইন সম্পন্ন হয়নি। নিচের Redirect বাটন চেপে সাইন ইন করুন।"
-      : "Popup sign-in was blocked or interrupted. Use the Redirect Sign-In button below.";
-  } else if (code === "auth/operation-not-supported-in-this-environment") {
-    box.textContent = bn
-      ? "file:// প্রোটোকলে সাইন ইন সাপোর্ট করে না। লোকাল সার্ভার (http://localhost) বা GitHub Pages (https://) থেকে খুলুন।"
-      : "Unsupported environment (likely file://). Open over http://localhost or https://.";
+    box.textContent = bn ? "পপ-আপ ব্লক হয়েছে। নিচের Redirect বাটন ব্যবহার করুন।" : "Popup blocked. Use Redirect Sign-In below.";
   } else {
     box.textContent = err?.message || String(err);
   }
@@ -409,11 +523,8 @@ async function handleSignIn(useRedirect = false) {
   btn.disabled = true;
   try {
     await setPersistence(auth, browserLocalPersistence);
-    if (useRedirect) {
-      await signInWithRedirect(auth, googleProvider);
-    } else {
-      await signInWithPopup(auth, googleProvider);
-    }
+    if (useRedirect) await signInWithRedirect(auth, googleProvider);
+    else await signInWithPopup(auth, googleProvider);
   } catch (err) {
     showAuthError(err);
   } finally {
@@ -447,14 +558,10 @@ function subscribeAdminDevices(user) {
 
       $("device-count-badge").textContent = String(state.devices.length);
 
-      // Keep selected device synced or auto-select if saved ID exists
-      if (state.selectedDeviceId) {
-        const stillThere = state.devices.some((d) => d.id === state.selectedDeviceId);
-        if (!stillThere) {
-          state.selectedDeviceId = null;
-          localStorage.removeItem("shieldsync_web_selected_dev");
-          clearDetailListeners();
-        }
+      if (state.selectedDeviceId && !state.devices.some((d) => d.id === state.selectedDeviceId)) {
+        state.selectedDeviceId = null;
+        localStorage.removeItem("shieldsync_web_selected_dev");
+        clearDetailListeners();
       }
       renderDevicesList();
       renderSelectedDeviceDetails();
@@ -465,6 +572,9 @@ function subscribeAdminDevices(user) {
 
 function selectDevice(deviceId) {
   state.selectedDeviceId = deviceId;
+  state.dailyUsageList = [];
+  state.selectedDateKey = null;
+  state.preRecordedItems = [];
   if (deviceId) {
     localStorage.setItem("shieldsync_web_selected_dev", deviceId);
     document.querySelector(".workspace-grid").classList.add("mobile-detail-open");
@@ -483,22 +593,64 @@ function subscribeSelectedDeviceStreams(deviceId) {
   if (!state.user || !deviceId) return;
   const uid = state.user.uid;
 
-  // 1. Live Stream Frame
+  // 1. Live Stream Frame + Live PCM8 Audio
   const u1 = onSnapshot(doc(db, "devices", deviceId, "live_stream", "latest"), (snap) => {
-    renderLiveStream(snap.exists() ? snap.data() : null);
+    const frame = snap.exists() ? snap.data() : null;
+    renderLiveStream(frame);
+    if (frame?.active && frame.audioBase64) {
+      playLivePcm8Base64(frame.audioBase64, frame.audioSeq, frame.audioSampleRate);
+    }
   });
 
-  // 2. Daily Usage (must filter by adminUid to match firestore.rules)
+  // 1b. Highlight Screenshot Sync
+  const u1b = onSnapshot(doc(db, "devices", deviceId, "live_stream", "highlight_shot"), (snap) => {
+    const hs = snap.exists() ? snap.data() : null;
+    const bgImg = $("highlight-bg-img");
+    const valid = hs && hs.frameBase64 && (!hs.expiresAtMs || hs.expiresAtMs > Date.now());
+    if (valid) {
+      bgImg.src = `data:image/jpeg;base64,${hs.frameBase64}`;
+      bgImg.classList.remove("hidden");
+    } else {
+      bgImg.classList.add("hidden");
+      bgImg.removeAttribute("src");
+    }
+  });
+
+  // 2. Pre-Recorded Media (filter adminUid == uid)
   const u2 = onSnapshot(
-    query(collection(db, "devices", deviceId, "daily_usage"), where("adminUid", "==", uid)),
+    query(collection(db, "devices", deviceId, "pre_recorded"), where("adminUid", "==", uid)),
     (snap) => {
-      const list = snap.docs.map((d) => d.data()).sort((a, b) => (b.dateKey || "").localeCompare(a.dateKey || ""));
-      renderDailyUsage(list[0] || null);
+      const now = Date.now();
+      state.preRecordedItems = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((it) => {
+          if (it.expiresAtMs && it.expiresAtMs <= now) {
+            deleteDoc(doc(db, "devices", deviceId, "pre_recorded", it.id)).catch(() => {});
+            return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+      renderPreRecordedList();
     }
   );
 
-  // 3. Audit Logs (must filter by adminUid)
+  // 3. Daily Usage (filter adminUid == uid)
   const u3 = onSnapshot(
+    query(collection(db, "devices", deviceId, "daily_usage"), where("adminUid", "==", uid)),
+    (snap) => {
+      state.dailyUsageList = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => (b.dateKey || "").localeCompare(a.dateKey || ""));
+      if (!state.selectedDateKey || !state.dailyUsageList.some((x) => x.dateKey === state.selectedDateKey)) {
+        state.selectedDateKey = state.dailyUsageList[0]?.dateKey || new Date().toISOString().slice(0, 10);
+      }
+      renderDailyUsage();
+    }
+  );
+
+  // 4. Audit Logs
+  const u4 = onSnapshot(
     query(collection(db, "devices", deviceId, "audit_logs"), where("adminUid", "==", uid)),
     (snap) => {
       const logs = snap.docs
@@ -509,8 +661,8 @@ function subscribeSelectedDeviceStreams(deviceId) {
     }
   );
 
-  // 4. Recent Commands (must filter by adminUid)
-  const u4 = onSnapshot(
+  // 5. Recent Commands
+  const u5 = onSnapshot(
     query(collection(db, "devices", deviceId, "commands"), where("adminUid", "==", uid)),
     (snap) => {
       const cmds = snap.docs
@@ -521,7 +673,7 @@ function subscribeSelectedDeviceStreams(deviceId) {
     }
   );
 
-  state.unsubDetail = [u1, u2, u3, u4];
+  state.unsubDetail = [u1, u1b, u2, u3, u4, u5];
 }
 
 // ---------------- RENDERING ----------------
@@ -570,7 +722,6 @@ function renderDevicesList() {
     metaEl.className = "device-meta";
     metaEl.textContent = `${dev.deviceModel || "Android"} • ${dev.ownerEmail || ""}`;
     nameBlock.append(nameEl, metaEl);
-
     titleWrap.append(dot, nameBlock);
 
     const arrow = document.createElement("span");
@@ -580,7 +731,6 @@ function renderDevicesList() {
 
     const badges = document.createElement("div");
     badges.className = "badges-row";
-
     const bat = document.createElement("span");
     bat.className = `pill-badge ${(dev.batteryLevel || 0) <= 20 ? "badge-coral" : "badge-emerald"}`;
     bat.textContent = `${dev.batteryCharging ? "⚡" : "🔋"} ${dev.batteryLevel ?? 0}%`;
@@ -631,14 +781,11 @@ function renderSelectedDeviceDetails() {
     badge.textContent = t.offline;
   }
 
-  // Quick Tiles
   $("act-flashlight").classList.toggle("active", !!dev.flashlightOn);
   $("val-flashlight").textContent = dev.flashlightOn ? "ON" : "OFF";
-
   $("act-siren").classList.toggle("active-danger", !!dev.sirenActive);
   $("val-siren").textContent = dev.sirenActive ? "ACTIVE" : "OFF";
 
-  // Sliders (update when not actively dragging)
   if (document.activeElement !== $("slider-media")) {
     $("slider-media").value = dev.mediaVolumePct ?? 50;
     $("val-vol-media").textContent = `${dev.mediaVolumePct ?? 50}%`;
@@ -661,16 +808,60 @@ function renderSelectedDeviceDetails() {
   lostBtn.textContent = dev.lostModeActive ? t.disableLost : t.activateLost;
   lostBtn.className = `btn btn-full ${dev.lostModeActive ? "btn-primary" : "btn-danger"}`;
 
-  // Hardware Stats & Speed
+  // Audio Recording state sync on both buttons
+  const recActive = !!dev.audioRecordingActive;
+  const liveRecBtn = $("btn-live-record-clip");
+  liveRecBtn.textContent = recActive ? t.stopAudioRecord : t.recordFromLive;
+  liveRecBtn.className = `btn flex-1 ${recActive ? "btn-danger" : "btn-emerald"}`;
+
+  const preRecBtn = $("btn-prerec-audio");
+  preRecBtn.textContent = recActive ? t.stopAudioRecord : t.startAudioRec;
+  preRecBtn.className = `btn ${recActive ? "btn-danger" : "btn-emerald"}`;
+
+  // Stream Quality Controls
+  const prof = dev.streamProfile || "SMOOTH";
+  $("val-stream-profile-badge").textContent = prof;
+  document.querySelectorAll(".profile-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.profile === prof);
+  });
+  if (document.activeElement !== $("slider-stream-quality")) {
+    const q = dev.streamQualityPct ?? 35;
+    $("slider-stream-quality").value = q;
+    $("val-stream-quality").textContent = `${q}%`;
+  }
+  if (document.activeElement !== $("slider-stream-fps")) {
+    const f = dev.streamFps ?? 1.5;
+    $("slider-stream-fps").value = f;
+    $("val-stream-fps").textContent = `${Number(f).toFixed(1)} fps`;
+  }
+  if (document.activeElement !== $("slider-stream-bitrate")) {
+    const kb = dev.streamBitrateKbps ?? 250;
+    $("slider-stream-bitrate").value = kb;
+    $("val-stream-bitrate").textContent = `${kb} kbps`;
+  }
+
+  // Hardware stats
   $("val-stat-battery").textContent = `${dev.batteryLevel ?? 0}% (${Number(dev.batteryTempC || 0).toFixed(1)}°C)`;
   $("val-stat-ram").textContent = `${dev.ramUsedMb ?? 0}/${dev.ramTotalMb ?? 0} MB`;
   $("val-stat-storage").textContent = `${formatBytes(dev.storageUsedBytes)} / ${formatBytes(dev.storageTotalBytes)}`;
 
+  // Cloud Storage Meter
+  const est = Number(dev.storageEstimatedBytes || 0);
+  const pct = Math.max(1, Math.min(100, (est / SPARK_FREE_STORAGE_BYTES) * 100));
+  const labelText = `${formatBytes(est)} / 1.00 GB`;
+  $("val-storage-meter-1").textContent = labelText;
+  $("val-storage-meter-2").textContent = labelText;
+  $("bar-storage-meter-1").style.width = `${pct}%`;
+  $("bar-storage-meter-2").style.width = `${pct}%`;
+
+  // Location Tab & Quick Card (Preserved Offline!)
   const lat = Number(dev.latitude || 0);
   const lon = Number(dev.longitude || 0);
+  const hasLoc = lat !== 0 || lon !== 0;
+
   const locEl = $("val-stat-location");
   locEl.innerHTML = "";
-  if (lat === 0 && lon === 0) {
+  if (!hasLoc) {
     locEl.textContent = "Unavailable";
   } else {
     const link = document.createElement("a");
@@ -682,6 +873,31 @@ function renderSelectedDeviceDetails() {
     locEl.appendChild(link);
   }
 
+  const locBadge = $("val-loc-online-badge");
+  locBadge.className = `pill-badge ${dev.online ? "badge-emerald" : "badge-amber"}`;
+  locBadge.textContent = dev.online ? t.online : t.offline;
+  $("val-loc-coords").textContent = hasLoc ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : "Unavailable";
+  $("val-loc-acc").textContent = dev.locationAccuracyM > 0 ? `±${Math.round(dev.locationAccuracyM)} m` : "--";
+  $("val-loc-updated-at").textContent = formatDateTime(dev.locationUpdatedAtMs);
+
+  const mapFrame = $("location-map-frame");
+  const mapsLink = $("btn-open-maps");
+  if (hasLoc) {
+    const delta = 0.008;
+    const bbox = `${lon - delta},${lat - delta},${lon + delta},${lat + delta}`;
+    const mapSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lon}`;
+    if (mapFrame.dataset.coordKey !== `${lat.toFixed(4)},${lon.toFixed(4)}`) {
+      mapFrame.src = mapSrc;
+      mapFrame.dataset.coordKey = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    }
+    mapFrame.classList.remove("hidden");
+    mapsLink.href = `https://maps.google.com/?q=${lat},${lon}`;
+    mapsLink.classList.remove("hidden");
+  } else {
+    mapFrame.classList.add("hidden");
+    mapsLink.classList.add("hidden");
+  }
+
   $("val-dl-speed").textContent = formatSpeed(dev.rxSpeedBps);
   $("val-ul-speed").textContent = formatSpeed(dev.txSpeedBps);
 
@@ -691,6 +907,10 @@ function renderSelectedDeviceDetails() {
   document.querySelectorAll(".ret-btn").forEach((b) => {
     b.classList.toggle("active", Number(b.dataset.days) === retDays);
   });
+
+  // Uninstall Protection
+  $("toggle-uninstall-block").checked = !!dev.uninstallBlockEnabled;
+  $("uninstall-block-card").className = `glass-card stack-xs ${dev.uninstallBlockEnabled ? "glow-emerald" : "glow-amber"}`;
 
   // Permission Health
   const missing = dev.missingPermissions || [];
@@ -719,9 +939,15 @@ function renderSelectedDeviceDetails() {
 }
 
 function renderLiveStream(frame) {
+  const t = STRINGS[state.lang] || STRINGS.BN;
   const img = $("live-frame-img");
   const idle = $("live-idle-text");
   const badge = $("live-source-badge");
+  const audioBtn = $("btn-audio-only-live");
+
+  const audioOnlyActive = !!(frame?.active && frame?.sourceType === "AUDIO_ONLY");
+  audioBtn.textContent = audioOnlyActive ? t.audioLiveStop : t.audioLiveStart;
+  audioBtn.className = `btn flex-1 ${audioOnlyActive ? "btn-danger" : "btn-outline"}`;
 
   if (!frame) {
     badge.textContent = "IDLE";
@@ -745,12 +971,124 @@ function renderLiveStream(frame) {
   } else {
     img.classList.add("hidden");
     idle.classList.remove("hidden");
-    idle.textContent = frame.active ? `Waiting for frame (${frame.sourceType})...` : "Stream Idle";
+    idle.textContent = frame.active
+      ? (frame.sourceType === "AUDIO_ONLY" ? "🎙️ Live Audio-Only Stream Active (Click Listen Live Audio above)" : `Waiting for frame (${frame.sourceType})...`)
+      : "Stream Idle";
   }
 }
 
-function renderDailyUsage(summary) {
+function renderPreRecordedList() {
+  const list = $("prerec-list");
+  if (!list) return;
   const t = STRINGS[state.lang] || STRINGS.BN;
+  const dev = getSelectedDevice();
+  const now = Date.now();
+  list.innerHTML = "";
+
+  const validItems = state.preRecordedItems.filter((it) => !it.expiresAtMs || it.expiresAtMs > now);
+  if (validItems.length === 0) {
+    const c = document.createElement("div");
+    c.className = "glass-card";
+    const p = document.createElement("p");
+    p.className = "card-desc";
+    p.textContent = t.noPrerec;
+    c.appendChild(p);
+    list.appendChild(c);
+    return;
+  }
+
+  for (const item of validItems) {
+    const card = document.createElement("div");
+    card.className = "glass-card stack-gap";
+
+    const remSec = Math.max(0, Math.floor(((item.expiresAtMs || now) - now) / 1000));
+    const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
+    const ss = String(remSec % 60).padStart(2, "0");
+
+    const top = document.createElement("div");
+    top.className = "row-between";
+    const title = document.createElement("strong");
+    title.className = "accent-cyan mono";
+    title.textContent = item.mediaType || "MEDIA";
+    const timer = document.createElement("span");
+    timer.className = `pill-badge mono ${remSec < 120 ? "badge-coral" : "badge-amber"}`;
+    timer.textContent = `⏳ ${mm}:${ss}`;
+    top.append(title, timer);
+
+    const meta = document.createElement("div");
+    meta.className = "device-meta mono";
+    meta.textContent = `${formatBytes(item.sizeBytes)}${item.durationMs > 0 ? ` • ${Math.round(item.durationMs / 1000)}s` : ""}`;
+
+    card.append(top, meta);
+
+    const mime = item.mimeType || (item.mediaType === "AUDIO" ? "audio/mp4" : "image/jpeg");
+    const dataUri = `data:${mime};base64,${item.dataBase64 || ""}`;
+
+    if (item.mediaType === "AUDIO") {
+      const audioEl = document.createElement("audio");
+      audioEl.controls = true;
+      audioEl.className = "prerec-audio-player";
+      audioEl.src = dataUri;
+      card.appendChild(audioEl);
+    } else if (item.dataBase64) {
+      const img = document.createElement("img");
+      img.className = "prerec-preview-img";
+      img.src = dataUri;
+      img.alt = item.mediaType;
+      card.appendChild(img);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "row-gap wrap-gap";
+    const ext = item.mediaType === "AUDIO" ? "m4a" : "jpg";
+    const dl = document.createElement("a");
+    dl.className = "btn btn-outline flex-1";
+    dl.href = dataUri;
+    dl.download = `ShieldSync_${item.mediaType}_${item.id.slice(-6)}.${ext}`;
+    dl.textContent = t.download;
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn btn-danger-outline";
+    del.textContent = t.deleteBtn;
+    del.onclick = () => {
+      if (dev) deleteDoc(doc(db, "devices", dev.id, "pre_recorded", item.id)).catch((e) => showToast(e.message));
+    };
+
+    actions.append(dl, del);
+    card.appendChild(actions);
+    list.appendChild(card);
+  }
+}
+
+function renderDailyUsage() {
+  const t = STRINGS[state.lang] || STRINGS.BN;
+  const chipsRow = $("analytics-day-chips");
+  const datePicker = $("analytics-date-picker");
+
+  chipsRow.innerHTML = "";
+  for (const d of state.dailyUsageList) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `day-chip mono ${d.dateKey === state.selectedDateKey ? "active" : ""}`;
+    btn.textContent = d.dateKey;
+    btn.onclick = () => {
+      state.selectedDateKey = d.dateKey;
+      renderDailyUsage();
+    };
+    chipsRow.appendChild(btn);
+  }
+
+  if (state.selectedDateKey && document.activeElement !== datePicker) {
+    datePicker.value = state.selectedDateKey;
+  }
+
+  const summary = state.dailyUsageList.find((x) => x.dateKey === state.selectedDateKey) || null;
+  const apps = summary?.topApps || [];
+  const computedScreenMs = Number(summary?.totalScreenTimeMs || 0) ||
+    apps.reduce((acc, a) => acc + Number(a.foregroundMs || 0), 0);
+
+  $("val-total-screen-time").textContent = `${formatDurationMs(computedScreenMs)} (${summary?.dateKey || state.selectedDateKey || "--"})`;
   $("val-wifi-dl").textContent = formatBytes(summary?.wifiRxBytes || 0);
   $("val-wifi-ul").textContent = formatBytes(summary?.wifiTxBytes || 0);
   $("val-mob-dl").textContent = formatBytes(summary?.mobileRxBytes || 0);
@@ -759,7 +1097,6 @@ function renderDailyUsage(summary) {
 
   const list = $("top-apps-list");
   list.innerHTML = "";
-  const apps = summary?.topApps || [];
   if (apps.length === 0) {
     const card = document.createElement("div");
     card.className = "glass-card";
@@ -855,7 +1192,7 @@ function renderAuditLogs(logs) {
     action.className = "accent-cyan";
     action.textContent = log.action || "EVENT";
     const status = document.createElement("span");
-    status.className = "pill-badge badge-emerald";
+    status.className = `pill-badge ${log.status === "BLOCKED" ? "badge-amber" : "badge-emerald"}`;
     status.textContent = log.status || "OK";
     row.append(action, status);
     const detail = document.createElement("div");
@@ -936,6 +1273,28 @@ async function sendCommand(type, { stream = "", intValue = 0, boolValue = false,
   }
 }
 
+async function applyStreamConfig(profile, qualityPct, fps, bitrateKbps) {
+  const dev = getSelectedDevice();
+  if (!dev) return;
+  try {
+    await updateDoc(doc(db, "devices", dev.id), {
+      streamProfile: profile,
+      streamQualityPct: Math.round(Number(qualityPct)),
+      streamFps: Number(fps),
+      streamBitrateKbps: Math.round(Number(bitrateKbps)),
+      updatedAt: serverTimestamp()
+    });
+    await sendCommand("SET_STREAM_CONFIG", {
+      stream: profile,
+      intValue: Math.round(Number(qualityPct)),
+      xPct: Number(fps),
+      yPct: Number(bitrateKbps)
+    });
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
 async function toggleLostMode() {
   const dev = getSelectedDevice();
   if (!dev) return;
@@ -948,11 +1307,7 @@ async function toggleLostMode() {
       sirenActive: enable,
       updatedAt: serverTimestamp()
     });
-    await sendCommand("SET_LOST_MODE", {
-      boolValue: enable,
-      intValue: enable ? 1 : 0,
-      textValue: msg
-    });
+    await sendCommand("SET_LOST_MODE", { boolValue: enable, intValue: enable ? 1 : 0, textValue: msg });
   } catch (err) {
     showToast(err.message);
   }
@@ -1036,29 +1391,34 @@ function bindEvents() {
   $("act-lock").onclick = () => sendCommand("LOCK_SCREEN", { boolValue: true });
   $("act-siren").onclick = () => {
     const dev = getSelectedDevice();
-    if (!dev) return;
-    sendCommand(dev.sirenActive ? "STOP_SIREN" : "START_SIREN", { boolValue: !dev.sirenActive });
+    if (dev) sendCommand(dev.sirenActive ? "STOP_SIREN" : "START_SIREN", { boolValue: !dev.sirenActive });
   };
   $("act-sync").onclick = () => sendCommand("REQUEST_SYNC");
 
   $("slider-media").oninput = (e) => { $("val-vol-media").textContent = `${e.target.value}%`; };
   $("slider-media").onchange = (e) => sendCommand("SET_VOLUME", { stream: "MEDIA", intValue: e.target.value });
-
   $("slider-ring").oninput = (e) => { $("val-vol-ring").textContent = `${e.target.value}%`; };
   $("slider-ring").onchange = (e) => sendCommand("SET_VOLUME", { stream: "RING", intValue: e.target.value });
-
   $("slider-brightness").oninput = (e) => { $("val-brightness").textContent = `${e.target.value}%`; };
   $("slider-brightness").onchange = (e) => sendCommand("SET_BRIGHTNESS", { intValue: e.target.value });
 
+  // Bangla / EN TTS
+  document.querySelectorAll("[data-tts-lang]").forEach((btn) => {
+    btn.onclick = () => {
+      state.ttsLang = btn.dataset.ttsLang;
+      document.querySelectorAll("[data-tts-lang]").forEach((b) => b.classList.toggle("active", b === btn));
+    };
+  });
   $("btn-send-tts").onclick = () => {
     const txt = ($("input-tts").value || "").trim();
     if (!txt) return;
-    sendCommand("TTS_SPEAK", { textValue: txt });
+    sendCommand("TTS_SPEAK", { stream: state.ttsLang, textValue: txt });
     $("input-tts").value = "";
   };
 
   $("btn-lost-mode").onclick = toggleLostMode;
 
+  $("btn-highlight-shot-sync").onclick = () => sendCommand("CAPTURE_SCREENSHOT", { stream: "HIGHLIGHT", boolValue: true });
   $("highlight-touchpad").onclick = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
@@ -1069,24 +1429,127 @@ function bindEvents() {
     marker.classList.remove("hidden");
     sendCommand("DRAW_HIGHLIGHT", { boolValue: true, xPct: nx, yPct: ny });
   };
-
   $("btn-clear-highlight").onclick = () => {
     $("highlight-marker").classList.add("hidden");
     sendCommand("CLEAR_HIGHLIGHT", { boolValue: false });
   };
 
-  // Live View
+  // Live View & Live Audio Playback + Recording
+  $("btn-toggle-live-audio").onclick = () => {
+    state.listenLiveAudio = !state.listenLiveAudio;
+    if (state.listenLiveAudio) {
+      if (!state.audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        state.audioCtx = new AC();
+      }
+      state.audioCtx.resume();
+    }
+    const t = STRINGS[state.lang] || STRINGS.BN;
+    $("btn-toggle-live-audio").textContent = state.listenLiveAudio ? t.muteLiveAudio : t.listenLiveAudio;
+  };
   $("btn-req-screen").onclick = () => sendCommand("REQUEST_SCREEN_SHARE", { stream: "SCREEN", boolValue: true });
   $("btn-stop-stream").onclick = () => sendCommand("STOP_SCREEN_SHARE", { boolValue: false });
   $("btn-cam-back").onclick = () => sendCommand("REQUEST_CAMERA_PREVIEW", { stream: "BACK", boolValue: true });
   $("btn-cam-front").onclick = () => sendCommand("REQUEST_CAMERA_PREVIEW", { stream: "FRONT", boolValue: true });
+  $("btn-audio-only-live").onclick = () => {
+    const badge = $("live-source-badge").textContent;
+    if (badge === "AUDIO_ONLY") sendCommand("STOP_AUDIO_LIVE", { boolValue: false });
+    else sendCommand("START_AUDIO_LIVE", { stream: "AUDIO_ONLY", boolValue: true });
+  };
+  $("btn-live-record-clip").onclick = () => {
+    const dev = getSelectedDevice();
+    if (!dev) return;
+    sendCommand(dev.audioRecordingActive ? "STOP_AUDIO_RECORD" : "START_AUDIO_RECORD", { boolValue: !dev.audioRecordingActive });
+  };
 
-  // Retention & Unlink
+  // Stream Quality Profiles & Sliders
+  document.querySelectorAll(".profile-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const p = btn.dataset.profile;
+      const q = Number(btn.dataset.q);
+      const fps = Number(btn.dataset.fps);
+      const kbps = Number(btn.dataset.kbps);
+      $("slider-stream-quality").value = q;
+      $("val-stream-quality").textContent = `${q}%`;
+      $("slider-stream-fps").value = fps;
+      $("val-stream-fps").textContent = `${fps.toFixed(1)} fps`;
+      $("slider-stream-bitrate").value = kbps;
+      $("val-stream-bitrate").textContent = `${kbps} kbps`;
+      applyStreamConfig(p, q, fps, kbps);
+    };
+  });
+  const pushCustomStream = () => {
+    applyStreamConfig(
+      "CUSTOM",
+      $("slider-stream-quality").value,
+      $("slider-stream-fps").value,
+      $("slider-stream-bitrate").value
+    );
+  };
+  $("slider-stream-quality").oninput = (e) => { $("val-stream-quality").textContent = `${e.target.value}%`; };
+  $("slider-stream-quality").onchange = pushCustomStream;
+  $("slider-stream-fps").oninput = (e) => { $("val-stream-fps").textContent = `${Number(e.target.value).toFixed(1)} fps`; };
+  $("slider-stream-fps").onchange = pushCustomStream;
+  $("slider-stream-bitrate").oninput = (e) => { $("val-stream-bitrate").textContent = `${e.target.value} kbps`; };
+  $("slider-stream-bitrate").onchange = pushCustomStream;
+
+  // Pre-Recorded Captures
+  $("btn-prerec-screenshot").onclick = () => sendCommand("CAPTURE_SCREENSHOT", { stream: "PRE_RECORDED", boolValue: true });
+  $("btn-prerec-cam-back").onclick = () => sendCommand("CAPTURE_PHOTO", { stream: "BACK", boolValue: true });
+  $("btn-prerec-cam-front").onclick = () => sendCommand("CAPTURE_PHOTO", { stream: "FRONT", boolValue: true });
+  $("btn-prerec-audio").onclick = () => {
+    const dev = getSelectedDevice();
+    if (!dev) return;
+    sendCommand(dev.audioRecordingActive ? "STOP_AUDIO_RECORD" : "START_AUDIO_RECORD", { boolValue: !dev.audioRecordingActive });
+  };
+
+  // Location
+  $("btn-refresh-location").onclick = () => sendCommand("REQUEST_LOCATION", { boolValue: true });
+
+  // Analytics Calendar Picker
+  $("analytics-date-picker").onchange = (e) => {
+    if (e.target.value) {
+      state.selectedDateKey = e.target.value;
+      renderDailyUsage();
+    }
+  };
+
+  // Retention, Uninstall Block & Unlink
   document.querySelectorAll(".ret-btn").forEach((btn) => {
     btn.onclick = () => setRetentionDays(Number(btn.dataset.days));
   });
+  $("toggle-uninstall-block").onchange = async (e) => {
+    const dev = getSelectedDevice();
+    if (!dev) return;
+    const enabled = !!e.target.checked;
+    try {
+      await updateDoc(doc(db, "devices", dev.id), { uninstallBlockEnabled: enabled, updatedAt: serverTimestamp() });
+      await sendCommand("SET_UNINSTALL_BLOCK", { boolValue: enabled });
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
   $("btn-unlink-device").onclick = unlinkSelectedDevice;
 }
+
+// Live 1-second timer for Pre-Recorded countdowns & auto-delete cleanup
+setInterval(() => {
+  if (state.user && state.selectedDeviceId && state.preRecordedItems.length > 0) {
+    const now = Date.now();
+    let changed = false;
+    state.preRecordedItems = state.preRecordedItems.filter((it) => {
+      if (it.expiresAtMs && it.expiresAtMs <= now) {
+        deleteDoc(doc(db, "devices", state.selectedDeviceId, "pre_recorded", it.id)).catch(() => {});
+        changed = true;
+        return false;
+      }
+      return true;
+    });
+    if (state.activeTab === "PRE_RECORDED" || changed) {
+      renderPreRecordedList();
+    }
+  }
+}, 1000);
 
 // ---------------- BOOTSTRAP ----------------
 bindEvents();
