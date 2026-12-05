@@ -19,6 +19,8 @@ import {
   deleteDoc,
   query,
   where,
+  getDocs,
+  writeBatch,
   onSnapshot,
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
@@ -154,8 +156,10 @@ const STRINGS = {
     healthy: "সুরক্ষিত",
     issues: "সমস্যা",
     unlinkDevice: "ডিভাইস সংযোগ বিচ্ছিন্ন করুন",
-    recentCmds: "সাম্প্রতিক রিমোট কমান্ড স্ট্যাটাস",
+    recentCmds: "সাম্প্রতিক রিমোট কমান্ড (সর্বশেষ ১০টি)",
     auditLogs: "স্বচ্ছতা ও অ্যাক্টিভিটি অডিট লগ",
+    logsKeep10Hint: "সর্বশেষ ১০টি লগ অটো-সেভ থাকে, পুরোনো লগ স্বয়ংক্রিয়ভাবে মুছে যায়।",
+    clearAllLogs: "🗑 সব মুছুন",
     noLogs: "এখনো কোনো লগ নেই।"
   },
   EN: {
@@ -268,8 +272,10 @@ const STRINGS = {
     healthy: "Healthy",
     issues: "Issues",
     unlinkDevice: "Disconnect Device",
-    recentCmds: "Recent Command Status",
+    recentCmds: "Recent Command Status (Latest 10)",
     auditLogs: "Transparency & Audit Log",
+    logsKeep10Hint: "Only the latest 10 entries are kept; older records auto-delete automatically.",
+    clearAllLogs: "🗑 Clear All",
     noLogs: "No logs recorded yet."
   }
 };
@@ -508,6 +514,9 @@ function applyTranslations() {
   $("btn-unlink-device").textContent = t.unlinkDevice;
   $("lbl-recent-cmds").textContent = t.recentCmds;
   $("lbl-audit-logs").textContent = t.auditLogs;
+  $("lbl-logs-keep10-hint").textContent = t.logsKeep10Hint;
+  $("btn-clear-cmds").textContent = t.clearAllLogs;
+  $("btn-clear-logs").textContent = t.clearAllLogs;
 
   checkLocalEnvironment();
   renderDevicesList();
@@ -668,27 +677,31 @@ function subscribeSelectedDeviceStreams(deviceId) {
     }
   );
 
-  // 4. Audit Logs
+  // 4. Audit Logs (Latest 10 + Auto-Trim)
   const u4 = onSnapshot(
     query(collection(db, "devices", deviceId, "audit_logs"), where("adminUid", "==", uid)),
     (snap) => {
-      const logs = snap.docs
+      const sorted = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
-        .slice(0, 40);
-      renderAuditLogs(logs);
+        .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
+      if (sorted.length > 10) {
+        trimSubCollectionTo10(deviceId, "audit_logs");
+      }
+      renderAuditLogs(sorted.slice(0, 10));
     }
   );
 
-  // 5. Recent Commands
+  // 5. Recent Commands (Latest 10 + Auto-Trim)
   const u5 = onSnapshot(
     query(collection(db, "devices", deviceId, "commands"), where("adminUid", "==", uid)),
     (snap) => {
-      const cmds = snap.docs
+      const sorted = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
-        .slice(0, 12);
-      renderRecentCommands(cmds);
+        .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
+      if (sorted.length > 10) {
+        trimSubCollectionTo10(deviceId, "commands");
+      }
+      renderRecentCommands(sorted.slice(0, 10));
     }
   );
 
@@ -1177,7 +1190,10 @@ function renderDailyUsage() {
 }
 
 function renderRecentCommands(cmds) {
+  const dev = getSelectedDevice();
   const list = $("commands-list");
+  const clearBtn = $("btn-clear-cmds");
+  if (clearBtn) clearBtn.classList.toggle("hidden", cmds.length === 0);
   list.innerHTML = "";
   if (cmds.length === 0) {
     const c = document.createElement("div");
@@ -1194,11 +1210,24 @@ function renderRecentCommands(cmds) {
     const title = document.createElement("strong");
     title.className = "accent-cyan mono";
     title.textContent = cmd.type;
+
+    const right = document.createElement("div");
+    right.className = "row-gap";
     const st = document.createElement("span");
     const ok = cmd.status === "EXECUTED";
     st.className = `pill-badge ${ok ? "badge-emerald" : cmd.status === "PENDING" ? "badge-amber" : "badge-coral"}`;
     st.textContent = cmd.status;
-    row.append(title, st);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "icon-del-btn";
+    del.title = "Delete";
+    del.textContent = "🗑";
+    del.onclick = () => {
+      if (dev) deleteDoc(doc(db, "devices", dev.id, "commands", cmd.id)).catch((e) => showToast(e.message));
+    };
+    right.append(st, del);
+
+    row.append(title, right);
     const msg = document.createElement("div");
     msg.className = "card-desc";
     msg.textContent = cmd.resultMessage || (cmd.status === "PENDING" ? "Waiting for Receiver..." : "");
@@ -1208,8 +1237,11 @@ function renderRecentCommands(cmds) {
 }
 
 function renderAuditLogs(logs) {
+  const dev = getSelectedDevice();
   const t = STRINGS[state.lang] || STRINGS.BN;
   const list = $("audit-logs-list");
+  const clearBtn = $("btn-clear-logs");
+  if (clearBtn) clearBtn.classList.toggle("hidden", logs.length === 0);
   list.innerHTML = "";
   if (logs.length === 0) {
     const card = document.createElement("div");
@@ -1229,10 +1261,23 @@ function renderAuditLogs(logs) {
     const action = document.createElement("strong");
     action.className = "accent-cyan";
     action.textContent = log.action || "EVENT";
+
+    const right = document.createElement("div");
+    right.className = "row-gap";
     const status = document.createElement("span");
     status.className = `pill-badge ${log.status === "BLOCKED" ? "badge-amber" : "badge-emerald"}`;
     status.textContent = log.status || "OK";
-    row.append(action, status);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "icon-del-btn";
+    del.title = "Delete";
+    del.textContent = "🗑";
+    del.onclick = () => {
+      if (dev) deleteDoc(doc(db, "devices", dev.id, "audit_logs", log.id)).catch((e) => showToast(e.message));
+    };
+    right.append(status, del);
+
+    row.append(action, right);
     const detail = document.createElement("div");
     detail.className = "card-desc";
     detail.textContent = log.detail || "";
@@ -1284,6 +1329,56 @@ async function generatePairingCode() {
   }
 }
 
+const trimInFlight = new Set();
+
+async function trimSubCollectionTo10(deviceId, subCol) {
+  if (!state.user || !deviceId) return;
+  const key = `${deviceId}:${subCol}`;
+  if (trimInFlight.has(key)) return;
+  trimInFlight.add(key);
+  try {
+    const snap = await getDocs(
+      query(collection(db, "devices", deviceId, subCol), where("adminUid", "==", state.user.uid))
+    );
+    if (snap.docs.length <= 10) return;
+    const sorted = snap.docs
+      .map((d) => ({ ref: d.ref, data: d.data() }))
+      .sort((a, b) => (b.data.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.data.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
+    const toDelete = sorted.slice(10);
+    for (let i = 0; i < toDelete.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const item of toDelete.slice(i, i + 400)) {
+        batch.delete(item.ref);
+      }
+      await batch.commit();
+    }
+  } catch (_) {
+  } finally {
+    trimInFlight.delete(key);
+  }
+}
+
+async function clearAllSubCollection(subCol) {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "devices", dev.id, subCol), where("adminUid", "==", state.user.uid))
+    );
+    if (snap.empty) return;
+    for (let i = 0; i < snap.docs.length; i += 400) {
+      const batch = writeBatch(db);
+      for (const d of snap.docs.slice(i, i + 400)) {
+        batch.delete(d.ref);
+      }
+      await batch.commit();
+    }
+    showToast(state.lang === "BN" ? "সবগুলো এন্ট্রি মুছে ফেলা হয়েছে" : "All entries cleared");
+  } catch (err) {
+    showToast(err.message || "Delete failed");
+  }
+}
+
 async function sendCommand(type, { stream = "", intValue = 0, boolValue = false, textValue = "", xPct = 0.0, yPct = 0.0 } = {}) {
   const dev = getSelectedDevice();
   if (!dev || !state.user) return;
@@ -1305,6 +1400,7 @@ async function sendCommand(type, { stream = "", intValue = 0, boolValue = false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
+    trimSubCollectionTo10(dev.id, "commands");
     showToast(state.lang === "BN" ? `কমান্ড পাঠানো হয়েছে: ${type}` : `Sent: ${type}`);
   } catch (err) {
     showToast(err.message || "Command failed");
@@ -1581,6 +1677,8 @@ function bindEvents() {
     }
   };
   $("btn-unlink-device").onclick = unlinkSelectedDevice;
+  $("btn-clear-cmds").onclick = () => clearAllSubCollection("commands");
+  $("btn-clear-logs").onclick = () => clearAllSubCollection("audit_logs");
 }
 
 // Live 1-second timer for Pre-Recorded countdowns & auto-delete cleanup

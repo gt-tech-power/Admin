@@ -557,10 +557,19 @@
               <button id="btn-unlink-device" class="btn btn-danger-outline btn-full" type="button"></button>
             </div>
 
-            <h3 id="lbl-recent-cmds" class="section-title"></h3>
+            <div class="row-between wrap-gap">
+              <h3 id="lbl-recent-cmds" class="section-title"></h3>
+              <button id="btn-clear-cmds" class="btn-mini btn-mini-danger hidden" type="button"></button>
+            </div>
             <div id="commands-list" class="stack-gap"></div>
 
-            <h3 id="lbl-audit-logs" class="section-title"></h3>
+            <div class="row-between wrap-gap">
+              <div>
+                <h3 id="lbl-audit-logs" class="section-title"></h3>
+                <p id="lbl-logs-keep10-hint" class="card-desc"></p>
+              </div>
+              <button id="btn-clear-logs" class="btn-mini btn-mini-danger hidden" type="button"></button>
+            </div>
             <div id="audit-logs-list" class="stack-gap"></div>
           </div>
         </div>

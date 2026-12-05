@@ -315,6 +315,32 @@ html, body {
   font-family: inherit;
 }
 
+.btn-mini-danger {
+  background: rgba(251, 113, 133, 0.14);
+  color: var(--coral);
+  border-color: rgba(251, 113, 133, 0.42);
+}
+
+.icon-del-btn {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.1);
+  color: var(--coral);
+  font-size: 0.85rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+
+.icon-del-btn:hover {
+  background: rgba(251, 113, 133, 0.25);
+}
+
 .glass-input, .glass-date-input {
   width: 100%;
   padding: 12px 14px;
@@ -1044,6 +1070,9 @@ input[type="range"] {
   }
   .quick-grid, .profiles-row {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .radio-grid {
+    grid-template-columns: repeat(3, 1fr);
   }
   .radio-grid {
     grid-template-columns: repeat(3, 1fr);
