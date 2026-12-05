@@ -159,6 +159,11 @@
               </div>
               <span id="det-status-badge" class="pill-badge"></span>
             </div>
+            <div class="badges-row">
+              <span id="det-pill-wifi" class="pill-badge mono">Wi-Fi: --</span>
+              <span id="det-pill-mobdata" class="pill-badge mono">Data: --</span>
+              <span id="det-pill-bt" class="pill-badge mono">BT: --</span>
+            </div>
           </div>
 
           <!-- 6-Tab Bar -->
@@ -194,6 +199,32 @@
                 <span id="lbl-sync" class="tile-label"></span>
                 <span class="tile-state mono">SYNC</span>
               </button>
+            </div>
+
+            <!-- Connectivity Status & Radio Controls -->
+            <div class="glass-card glow-cyan stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-connectivity-title" class="card-title"></h3>
+                <span id="val-network-type" class="pill-badge badge-cyan mono">UNKNOWN</span>
+              </div>
+              <div class="radio-grid">
+                <button id="act-wifi" class="glass-action-tile" type="button">
+                  <span class="tile-icon">📶</span>
+                  <span id="lbl-wifi" class="tile-label">Wi-Fi</span>
+                  <span id="val-wifi" class="tile-state mono">OFF</span>
+                </button>
+                <button id="act-mobile-data" class="glass-action-tile" type="button">
+                  <span class="tile-icon">📡</span>
+                  <span id="lbl-mobile-data" class="tile-label">Mobile Data</span>
+                  <span id="val-mobile-data" class="tile-state mono">OFF</span>
+                </button>
+                <button id="act-bluetooth" class="glass-action-tile" type="button">
+                  <span class="tile-icon">🔵</span>
+                  <span id="lbl-bluetooth" class="tile-label">Bluetooth</span>
+                  <span id="val-bluetooth" class="tile-state mono">OFF</span>
+                </button>
+              </div>
+              <p id="lbl-connectivity-os-note" class="card-desc"></p>
             </div>
 
             <div class="glass-card stack-gap">

@@ -80,6 +80,13 @@ const STRINGS = {
     lockScreen: "স্ক্রিন লক",
     siren: "সাইরেন অ্যালার্ম",
     syncNow: "সিঙ্ক করুন",
+    connectivityTitle: "নেটওয়ার্ক ও রেডিও কন্ট্রোল (লাইভ অবস্থা)",
+    wifi: "Wi-Fi",
+    mobileData: "মোবাইল ডেটা",
+    bluetooth: "ব্লুটুথ",
+    statusOn: "চালু (ON)",
+    statusOff: "বন্ধ (OFF)",
+    connectivityOsNote: "নোট: Android 10+/13+ নিরাপত্তার কারণে ব্যাকগ্রাউন্ড সাইলেন্ট টগল ব্লক থাকলে রিসিভার ফোনে ইন্টারনেট/ব্লুটুথ প্যানেল ওপেন ও নোটিফিকেশন পাঠানো হবে।",
     volMedia: "মিডিয়া ভলিউম",
     volRing: "রিংটোন ভলিউম",
     brightness: "স্ক্রিন ব্রাইটনেস",
@@ -187,6 +194,13 @@ const STRINGS = {
     lockScreen: "Lock Screen",
     siren: "Siren Alarm",
     syncNow: "Sync Now",
+    connectivityTitle: "Connectivity Status & Radio Controls",
+    wifi: "Wi-Fi",
+    mobileData: "Mobile Data",
+    bluetooth: "Bluetooth",
+    statusOn: "ON",
+    statusOff: "OFF",
+    connectivityOsNote: "Note: Where Android 10+/13+ restricts silent background radio toggles, ShieldSync opens/notifies the OS Internet or Bluetooth panel on the Receiver.",
     volMedia: "Media Volume",
     volRing: "Ring Volume",
     brightness: "Brightness",
@@ -429,6 +443,11 @@ function applyTranslations() {
   $("lbl-lock").textContent = t.lockScreen;
   $("lbl-siren").textContent = t.siren;
   $("lbl-sync").textContent = t.syncNow;
+  $("lbl-connectivity-title").textContent = t.connectivityTitle;
+  $("lbl-wifi").textContent = t.wifi;
+  $("lbl-mobile-data").textContent = t.mobileData;
+  $("lbl-bluetooth").textContent = t.bluetooth;
+  $("lbl-connectivity-os-note").textContent = t.connectivityOsNote;
   $("lbl-vol-media").textContent = t.volMedia;
   $("lbl-vol-ring").textContent = t.volRing;
   $("lbl-brightness").textContent = t.brightness;
@@ -785,6 +804,25 @@ function renderSelectedDeviceDetails() {
   $("val-flashlight").textContent = dev.flashlightOn ? "ON" : "OFF";
   $("act-siren").classList.toggle("active-danger", !!dev.sirenActive);
   $("val-siren").textContent = dev.sirenActive ? "ACTIVE" : "OFF";
+
+  const wifiOn = !!dev.wifiEnabled;
+  const mobOn = !!dev.mobileDataEnabled;
+  const btOn = !!dev.bluetoothEnabled;
+  $("val-network-type").textContent = dev.networkType || "UNKNOWN";
+
+  $("det-pill-wifi").className = `pill-badge mono ${wifiOn ? "badge-emerald" : ""}`;
+  $("det-pill-wifi").textContent = `${t.wifi}: ${wifiOn ? "ON" : "OFF"}`;
+  $("det-pill-mobdata").className = `pill-badge mono ${mobOn ? "badge-cyan" : ""}`;
+  $("det-pill-mobdata").textContent = `${t.mobileData}: ${mobOn ? "ON" : "OFF"}`;
+  $("det-pill-bt").className = `pill-badge mono ${btOn ? "badge-cyan" : ""}`;
+  $("det-pill-bt").textContent = `BT: ${btOn ? "ON" : "OFF"}`;
+
+  $("act-wifi").classList.toggle("active-emerald", wifiOn);
+  $("val-wifi").textContent = wifiOn ? t.statusOn : t.statusOff;
+  $("act-mobile-data").classList.toggle("active-cyan", mobOn);
+  $("val-mobile-data").textContent = mobOn ? t.statusOn : t.statusOff;
+  $("act-bluetooth").classList.toggle("active-cyan", btOn);
+  $("val-bluetooth").textContent = btOn ? t.statusOn : t.statusOff;
 
   if (document.activeElement !== $("slider-media")) {
     $("slider-media").value = dev.mediaVolumePct ?? 50;
@@ -1394,6 +1432,19 @@ function bindEvents() {
     if (dev) sendCommand(dev.sirenActive ? "STOP_SIREN" : "START_SIREN", { boolValue: !dev.sirenActive });
   };
   $("act-sync").onclick = () => sendCommand("REQUEST_SYNC");
+
+  $("act-wifi").onclick = () => {
+    const dev = getSelectedDevice();
+    if (dev) sendCommand("TOGGLE_WIFI", { boolValue: !dev.wifiEnabled });
+  };
+  $("act-mobile-data").onclick = () => {
+    const dev = getSelectedDevice();
+    if (dev) sendCommand("TOGGLE_MOBILE_DATA", { boolValue: !dev.mobileDataEnabled });
+  };
+  $("act-bluetooth").onclick = () => {
+    const dev = getSelectedDevice();
+    if (dev) sendCommand("TOGGLE_BLUETOOTH", { boolValue: !dev.bluetoothEnabled });
+  };
 
   $("slider-media").oninput = (e) => { $("val-vol-media").textContent = `${e.target.value}%`; };
   $("slider-media").onchange = (e) => sendCommand("SET_VOLUME", { stream: "MEDIA", intValue: e.target.value });
