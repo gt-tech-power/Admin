@@ -83,22 +83,31 @@ const STRINGS = {
     screenUnlockedOn: "স্ক্রিন চালু • আনলক",
     screenLockedOn: "স্ক্রিন চালু • লকড",
     screenLockedOff: "স্ক্রিন বন্ধ • লকড",
-    updaterTitle: "অ্যাপ আপডেট ও ব্যাচ পুশ",
-    updaterSub: "GitHub বা ডাইরেক্ট APK দিয়ে সব ডিভাইস আপডেট করুন",
+    updaterTitle: "আপডেটেড ভার্সন আপলোড",
+    updaterSub: "APK সিলেক্ট করে ভার্সন, নোট ও নির্দিষ্ট ডিভাইসে ইনস্টল করুন",
+    updaterPickApk: "📤 আপডেটেড ভার্সন আপলোড (.apk)",
+    updaterLatestBadge: "🌟 সর্বশেষ ভার্সন",
     updaterRepo: "GitHub রিপো (owner/repo)",
+    updaterGhSetupTitle: "🔑 অটো-আপলোড সেটআপ (১-বার)",
+    updaterGhToken: "GitHub Token (শুধু এই ব্রাউজারে সেভ থাকবে)",
+    updaterSaveGhToken: "✓ সেটআপ সেভ করুন",
+    updaterCreateToken: "↗ টোকেন বানান",
+    updaterGhHint: "GitHub → Repository permissions → Contents: Read & write টিক দিয়ে টোকেন তৈরি করে এখানে একবার পেস্ট করুন।",
+    updaterManualSummary: "অ্যাডভান্সড: ডাইরেক্ট লিংক বা GitHub Release আনুন",
     updaterFetchGh: "🔄 GitHub আনুন",
-    updaterOpenGh: "↗ GitHub-এ আপলোড",
-    updaterVerName: "ভার্সন নাম",
+    updaterOpenGh: "↗ GitHub-এ যান",
+    updaterVerName: "নতুন ভার্সন নাম",
     updaterVerCode: "ভার্সন কোড",
     updaterApkUrl: "ডাইরেক্ট .apk লিংক",
-    updaterNotes: "রিলিজ নোট (আপডেটের পর দেখাবে)",
-    updaterSave: "💾 রিলিজ সেভ করুন",
+    updaterNotes: "কী কী আপডেট হয়েছে (আপডেট ডেটা)",
+    updaterSave: "⬆️ আপলোড ও সেভ করুন",
+    updaterHistoryTitle: "📚 আপলোড হওয়া ভার্সনসমূহ",
     updaterSelectDevices: "ডিভাইস নির্বাচন",
     updaterSelectAll: "সব সিলেক্ট",
     updaterSelectOutdated: "পুরোনোগুলো",
     updaterAutoPrompt: "ডাউনলোডের পর অটো ইনস্টল পপআপ",
-    updaterBatchDl: "⬇ ডাউনলোড পুশ",
-    updaterBatchInst: "📲 ইনস্টল পপআপ",
+    updaterBatchDl: "📲 ইনস্টল পুশ করুন",
+    updaterBatchInst: "পুনরায় পপআপ",
     detScreenTitle: "রিসিভার স্ক্রিন ও লক অবস্থা",
     detUpdTitle: "ইন-অ্যাপ আপডেট নিয়ন্ত্রণ",
     detInstalledVer: "ইনস্টলড ভার্সন",
@@ -227,22 +236,31 @@ const STRINGS = {
     screenUnlockedOn: "Screen ON • Unlocked",
     screenLockedOn: "Screen ON • Locked",
     screenLockedOff: "Screen OFF • Locked",
-    updaterTitle: "App Updates & Batch OTA Push",
-    updaterSub: "Push APK updates via GitHub Releases or direct URL",
+    updaterTitle: "Upload Updated Version",
+    updaterSub: "Select an APK, set next version & notes, and push to selected devices",
+    updaterPickApk: "📤 Upload Updated Version (.apk)",
+    updaterLatestBadge: "🌟 Latest Version",
     updaterRepo: "GitHub Repo (owner/repo)",
+    updaterGhSetupTitle: "🔑 Auto-Upload Setup (1-Time)",
+    updaterGhToken: "GitHub Token (stored only in this browser)",
+    updaterSaveGhToken: "✓ Save Setup",
+    updaterCreateToken: "↗ Create Token",
+    updaterGhHint: "Create a GitHub fine-grained token with Repository Contents: Read & write permission and paste it once here.",
+    updaterManualSummary: "Advanced: Direct URL or Fetch GitHub Release",
     updaterFetchGh: "🔄 Fetch GitHub",
-    updaterOpenGh: "↗ Upload Release",
-    updaterVerName: "Version Name",
+    updaterOpenGh: "↗ Open GitHub",
+    updaterVerName: "New Version Name",
     updaterVerCode: "Version Code",
     updaterApkUrl: "Direct .apk URL",
-    updaterNotes: "Release Notes (shown after update)",
-    updaterSave: "💾 Save Release",
-    updaterSelectDevices: "Select Devices",
+    updaterNotes: "What's Updated (Release Notes)",
+    updaterSave: "⬆️ Upload & Save Version",
+    updaterHistoryTitle: "📚 Uploaded Versions",
+    updaterSelectDevices: "Select Target Devices",
     updaterSelectAll: "Select All",
     updaterSelectOutdated: "Outdated",
-    updaterAutoPrompt: "Auto-send install popup after download",
-    updaterBatchDl: "⬇ Push Download",
-    updaterBatchInst: "📲 Install Popup",
+    updaterAutoPrompt: "Auto-show install popup after download",
+    updaterBatchDl: "📲 Push & Install",
+    updaterBatchInst: "Resend Popup",
     detScreenTitle: "Receiver Screen & Lock State",
     detUpdTitle: "In-App OTA Update Control",
     detInstalledVer: "Installed Version",
@@ -355,8 +373,13 @@ const state = {
   pairingCode: null,
   pairingTimerInterval: null,
   appRelease: null,
+  releaseHistory: [],
+  pickedApk: null,
+  githubRepoSaved: localStorage.getItem("shieldsync_gh_repo") || "",
+  githubToken: localStorage.getItem("shieldsync_gh_token") || "",
   updSelectedDeviceIds: new Set(),
   unsubRelease: null,
+  unsubReleaseHistory: null,
   unsubDevices: null,
   unsubDetail: []
 };
@@ -635,7 +658,15 @@ function applyTranslations() {
 
   $("lbl-global-updater-title").textContent = t.updaterTitle;
   $("lbl-global-updater-sub").textContent = t.updaterSub;
+  $("lbl-upd-latest-badge").textContent = t.updaterLatestBadge;
+  $("btn-upd-pick-apk").textContent = t.updaterPickApk;
+  $("lbl-upd-gh-setup-title").textContent = t.updaterGhSetupTitle;
   $("lbl-upd-repo").textContent = t.updaterRepo;
+  $("lbl-upd-gh-token").textContent = t.updaterGhToken;
+  $("btn-upd-save-gh-token").textContent = t.updaterSaveGhToken;
+  $("btn-upd-create-token").textContent = t.updaterCreateToken;
+  $("lbl-upd-gh-hint").textContent = t.updaterGhHint;
+  $("lbl-upd-manual-summary").textContent = t.updaterManualSummary;
   $("btn-upd-fetch-github").textContent = t.updaterFetchGh;
   $("btn-upd-open-github").textContent = t.updaterOpenGh;
   $("lbl-upd-ver-name").textContent = t.updaterVerName;
@@ -643,6 +674,7 @@ function applyTranslations() {
   $("lbl-upd-apk-url").textContent = t.updaterApkUrl;
   $("lbl-upd-notes").textContent = t.updaterNotes;
   $("btn-upd-save-release").textContent = t.updaterSave;
+  $("lbl-upd-history-title").textContent = t.updaterHistoryTitle;
   $("lbl-upd-select-devices").textContent = t.updaterSelectDevices;
   $("btn-upd-select-all").textContent = t.updaterSelectAll;
   $("btn-upd-select-outdated").textContent = t.updaterSelectOutdated;
@@ -716,6 +748,10 @@ function clearAllListeners() {
     try { state.unsubRelease(); } catch (_) {}
     state.unsubRelease = null;
   }
+  if (state.unsubReleaseHistory) {
+    try { state.unsubReleaseHistory(); } catch (_) {}
+    state.unsubReleaseHistory = null;
+  }
   clearDetailListeners();
 }
 
@@ -724,28 +760,47 @@ function subscribeAppRelease(user) {
     try { state.unsubRelease(); } catch (_) {}
     state.unsubRelease = null;
   }
+  if (state.unsubReleaseHistory) {
+    try { state.unsubReleaseHistory(); } catch (_) {}
+    state.unsubReleaseHistory = null;
+  }
+  if (state.githubRepoSaved && !$("input-upd-repo").value) {
+    $("input-upd-repo").value = state.githubRepoSaved;
+  }
+  if (state.githubToken && !$("input-upd-gh-token").value) {
+    $("input-upd-gh-token").value = state.githubToken;
+  }
+
   state.unsubRelease = onSnapshot(doc(db, "app_releases", user.uid), (snap) => {
     state.appRelease = snap.exists() ? snap.data() : null;
     if (state.appRelease) {
-      if (document.activeElement !== $("input-upd-repo") && state.appRelease.githubRepo) {
+      if (document.activeElement !== $("input-upd-repo") && state.appRelease.githubRepo && !$("input-upd-repo").value) {
         $("input-upd-repo").value = state.appRelease.githubRepo;
       }
-      if (document.activeElement !== $("input-upd-ver-name") && state.appRelease.versionName) {
-        $("input-upd-ver-name").value = state.appRelease.versionName;
-      }
-      if (document.activeElement !== $("input-upd-ver-code") && state.appRelease.versionCode) {
-        $("input-upd-ver-code").value = String(state.appRelease.versionCode);
-      }
-      if (document.activeElement !== $("input-upd-apk-url") && state.appRelease.apkUrl) {
+      if (!state.pickedApk && document.activeElement !== $("input-upd-apk-url") && state.appRelease.apkUrl) {
         $("input-upd-apk-url").value = state.appRelease.apkUrl;
-      }
-      if (document.activeElement !== $("input-upd-notes") && state.appRelease.releaseNotes !== undefined) {
-        $("input-upd-notes").value = state.appRelease.releaseNotes;
       }
     }
     renderGlobalUpdaterSection();
     renderSelectedDeviceDetails();
   });
+
+  state.unsubReleaseHistory = onSnapshot(
+    collection(db, "app_releases", user.uid, "versions"),
+    (snap) => {
+      state.releaseHistory = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => {
+          const codeDiff = (Number(b.versionCode) || 0) - (Number(a.versionCode) || 0);
+          if (codeDiff !== 0) return codeDiff;
+          return (b.updatedAt?.seconds || b.createdAt?.seconds || 0) - (a.updatedAt?.seconds || a.createdAt?.seconds || 0);
+        });
+      renderGlobalUpdaterSection();
+    },
+    () => {
+      state.releaseHistory = [];
+    }
+  );
 }
 
 function subscribeAdminDevices(user) {
@@ -975,18 +1030,234 @@ function getSelectedDevice() {
   return state.devices.find((d) => d.id === state.selectedDeviceId) || null;
 }
 
+function getPreviousLatestRelease() {
+  if (state.releaseHistory.length > 0) return state.releaseHistory[0];
+  if (state.appRelease && state.appRelease.versionName) return state.appRelease;
+  return null;
+}
+
+function compareVersionStrings(a, b) {
+  const pa = String(a || "").trim().replace(/^v/i, "").split(/[^0-9]+/).filter(Boolean).map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || "").trim().replace(/^v/i, "").split(/[^0-9]+/).filter(Boolean).map((n) => parseInt(n, 10) || 0);
+  if (pa.length === 0 || pb.length === 0) {
+    return String(a || "").localeCompare(String(b || ""), undefined, { numeric: true, sensitivity: "base" });
+  }
+  const maxLen = Math.max(pa.length, pb.length);
+  for (let i = 0; i < maxLen; i++) {
+    const da = pa[i] ?? 0;
+    const db = pb[i] ?? 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+function buildNextVersionSuggestions(prevVerName) {
+  const cleaned = String(prevVerName || "").trim().replace(/^v/i, "");
+  const parts = cleaned.split(".").map((n) => parseInt(n, 10)).filter((n) => !Number.isNaN(n));
+  if (parts.length === 0) return ["2.5", "2.6", "3.0", "6.0"];
+  const major = parts[0];
+  const minor = parts[1] ?? 0;
+  const out = [];
+  if (parts.length >= 2) {
+    out.push(`${major}.${minor + 1}`);
+    out.push(`${major}.${minor + 2}`);
+    out.push(`${major + 1}.0`);
+    out.push(`${major + 2}.0`);
+  } else {
+    out.push(`${major}.1`);
+    out.push(`${major + 1}`);
+    out.push(`${major + 2}`);
+  }
+  return [...new Set(out)];
+}
+
+function validateStagingVersion() {
+  const errBox = $("upd-ver-error-box");
+  const saveBtn = $("btn-upd-save-release");
+  const verName = ($("input-upd-ver-name")?.value || "").trim().replace(/^v/i, "");
+  const verCode = Math.round(Number($("input-upd-ver-code")?.value || 0));
+  const prev = getPreviousLatestRelease();
+
+  let errMsg = "";
+  if (!verName) {
+    errMsg = state.lang === "BN" ? "নতুন ভার্সনের নাম লিখুন (যেমন: 2.5)।" : "Enter a new version name (e.g. 2.5).";
+  } else if (prev && compareVersionStrings(verName, prev.versionName) <= 0) {
+    const sug = buildNextVersionSuggestions(prev.versionName)[0] || "next";
+    errMsg = state.lang === "BN"
+      ? `⛔ আগের ভার্সন v${prev.versionName} বা তার নিচের কোনো ভার্সন দেওয়া যাবে না। এর পরের ভার্সন (যেমন: ${sug}) লিখুন।`
+      : `⛔ Cannot select v${prev.versionName} or older. Enter a higher version (e.g. ${sug}).`;
+  } else if (prev && prev.versionCode && verCode <= Number(prev.versionCode)) {
+    errMsg = state.lang === "BN"
+      ? `⛔ ভার্সন কোড আগের কোড (${prev.versionCode}) থেকে বড় হতে হবে (যেমন: ${Number(prev.versionCode) + 1})।`
+      : `⛔ Version code must be greater than previous (${prev.versionCode}).`;
+  }
+
+  if (errBox) {
+    if (errMsg && (state.pickedApk || $("upd-staging-box") && !$("upd-staging-box").classList.contains("hidden"))) {
+      errBox.textContent = errMsg;
+      errBox.classList.remove("hidden");
+    } else {
+      errBox.classList.add("hidden");
+    }
+  }
+  if (saveBtn) {
+    saveBtn.disabled = !!errMsg;
+  }
+  return !errMsg;
+}
+
 function renderGlobalUpdaterSection() {
   const rel = state.appRelease;
+  const prevLatest = getPreviousLatestRelease();
+  const isBn = state.lang === "BN";
+
   const summaryBadge = $("badge-release-summary");
   if (summaryBadge) {
     summaryBadge.textContent = rel?.versionName
-      ? `v${rel.versionName} (${rel.versionCode || "--"})`
+      ? `Latest: v${rel.versionName} (${rel.versionCode || "--"})`
       : "No Release";
   }
+
+  const latestCard = $("upd-latest-card");
+  if (latestCard) {
+    if (rel && rel.versionName) {
+      latestCard.classList.remove("hidden");
+      $("val-upd-latest-title").textContent = `Atr store v${rel.versionName} (Code ${rel.versionCode || "--"})`;
+      $("val-upd-latest-size").textContent = rel.fileSizeBytes ? formatBytes(rel.fileSizeBytes) : "APK Ready";
+      $("val-upd-latest-notes").textContent = rel.releaseNotes || (isBn ? "আপডেটের জন্য প্রস্তুত" : "Ready to install on devices");
+    } else {
+      latestCard.classList.add("hidden");
+    }
+  }
+
   const ghLink = $("btn-upd-open-github");
   if (ghLink) {
-    const norm = normalizeGithubRepo($("input-upd-repo")?.value || rel?.githubRepo || "");
+    const norm = normalizeGithubRepo($("input-upd-repo")?.value || state.githubRepoSaved || rel?.githubRepo || "");
     ghLink.href = norm.includes("/") ? `https://github.com/${norm}/releases/new` : "https://github.com";
+  }
+
+  const ghBadge = $("badge-upd-gh-status");
+  if (ghBadge) {
+    const repoOk = normalizeGithubRepo($("input-upd-repo")?.value || state.githubRepoSaved || "").includes("/");
+    const tokOk = !!(state.githubToken || $("input-upd-gh-token")?.value || "").trim();
+    if (repoOk && tokOk) {
+      ghBadge.className = "pill-badge badge-emerald";
+      ghBadge.textContent = isBn ? "✓ রেডি" : "✓ Ready";
+    } else {
+      ghBadge.className = "pill-badge badge-amber";
+      ghBadge.textContent = isBn ? "সেটআপ বাকি" : "Setup Needed";
+    }
+  }
+
+  // Staging guard banner & suggestion chips
+  const guardBox = $("upd-prev-guard-box");
+  const chipsRow = $("upd-ver-suggestions");
+  if (guardBox && chipsRow) {
+    if (prevLatest) {
+      const suggestions = buildNextVersionSuggestions(prevLatest.versionName);
+      guardBox.classList.remove("hidden");
+      guardBox.textContent = isBn
+        ? `📌 আগের সর্বশেষ ভার্সন: v${prevLatest.versionName} (Code ${prevLatest.versionCode}) — এর পরের ভার্সন (${suggestions.slice(0, 3).join(", ")}) লিখুন:`
+        : `📌 Previous latest: v${prevLatest.versionName} (Code ${prevLatest.versionCode}) — choose a newer version (${suggestions.slice(0, 3).join(", ")}):`;
+      chipsRow.classList.remove("hidden");
+      chipsRow.innerHTML = "";
+      const currentInputVer = ($("input-upd-ver-name")?.value || "").trim();
+      for (const sug of suggestions) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `ver-chip-btn ${currentInputVer === sug ? "active" : ""}`;
+        chip.textContent = `v${sug}`;
+        chip.onclick = () => {
+          $("input-upd-ver-name").value = sug;
+          const nextCode = Math.max(Number(prevLatest.versionCode || 0) + 1, Number($("input-upd-ver-code").value || 0));
+          $("input-upd-ver-code").value = String(nextCode);
+          renderGlobalUpdaterSection();
+        };
+        chipsRow.appendChild(chip);
+      }
+    } else {
+      guardBox.classList.add("hidden");
+      chipsRow.classList.add("hidden");
+    }
+  }
+  validateStagingVersion();
+
+  // Render Version History list (Keep or Delete)
+  const histBadge = $("badge-upd-history-count");
+  const histList = $("upd-versions-history-list");
+  if (histBadge) histBadge.textContent = String(state.releaseHistory.length);
+  if (histList) {
+    histList.innerHTML = "";
+    if (state.releaseHistory.length === 0) {
+      const emptyEl = document.createElement("div");
+      emptyEl.className = "device-meta";
+      emptyEl.textContent = isBn
+        ? "এখনো কোনো ভার্সন সংরক্ষিত নেই। উপরে 'আপডেটেড ভার্সন আপলোড' চাপুন।"
+        : "No saved versions yet. Tap 'Upload Updated Version' above.";
+      histList.appendChild(emptyEl);
+    } else {
+      for (let idx = 0; idx < state.releaseHistory.length; idx++) {
+        const ver = state.releaseHistory[idx];
+        const isActive = rel && Number(rel.versionCode) === Number(ver.versionCode) && rel.apkUrl === ver.apkUrl;
+        const item = document.createElement("div");
+        item.className = `upd-history-item ${isActive ? "active-ver" : ""}`;
+
+        const top = document.createElement("div");
+        top.className = "row-between wrap-gap";
+        const left = document.createElement("div");
+        left.className = "row-gap";
+        const title = document.createElement("strong");
+        title.className = "mono";
+        title.style.fontSize = "0.86rem";
+        title.textContent = `v${ver.versionName} (Code ${ver.versionCode})`;
+        left.appendChild(title);
+        if (idx === 0) {
+          const badge = document.createElement("span");
+          badge.className = "pill-badge badge-emerald";
+          badge.style.padding = "2px 8px";
+          badge.style.fontSize = "0.7rem";
+          badge.textContent = "Latest";
+          left.appendChild(badge);
+        } else if (isActive) {
+          const badge = document.createElement("span");
+          badge.className = "pill-badge badge-cyan";
+          badge.style.padding = "2px 8px";
+          badge.style.fontSize = "0.7rem";
+          badge.textContent = isBn ? "সিলেক্টেড" : "Active";
+          left.appendChild(badge);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "row-gap";
+        if (!isActive) {
+          const selBtn = document.createElement("button");
+          selBtn.type = "button";
+          selBtn.className = "btn-mini";
+          selBtn.textContent = isBn ? "সিলেক্ট" : "Use";
+          selBtn.onclick = () => activateHistoryVersion(ver);
+          actions.appendChild(selBtn);
+        }
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn-mini btn-mini-danger";
+        delBtn.textContent = isBn ? "🗑 ডিলিট" : "🗑 Delete";
+        delBtn.onclick = () => deleteHistoryVersion(ver);
+        actions.appendChild(delBtn);
+
+        top.append(left, actions);
+        item.appendChild(top);
+
+        const meta = document.createElement("div");
+        meta.className = "device-meta";
+        const sizeTxt = ver.fileSizeBytes ? formatBytes(ver.fileSizeBytes) : "";
+        const fname = ver.fileName ? `${ver.fileName}` : "";
+        meta.textContent = [fname, sizeTxt, ver.releaseNotes].filter(Boolean).join(" • ") || "APK";
+        item.appendChild(meta);
+
+        histList.appendChild(item);
+      }
+    }
   }
 
   const list = $("upd-batch-devices-list");
@@ -1777,7 +2048,366 @@ async function unlinkSelectedDevice() {
   }
 }
 
-// ---------------- GITHUB RELEASES & OTA ACTIONS ----------------
+// ---------------- APK PARSER, GITHUB UPLOAD & OTA ACTIONS ----------------
+async function parseApkMetadataInBrowser(file) {
+  try {
+    const tailStart = Math.max(0, file.size - 65560);
+    const tailBuf = new Uint8Array(await file.slice(tailStart, file.size).arrayBuffer());
+    const tailView = new DataView(tailBuf.buffer);
+    let eocdOff = -1;
+    for (let i = tailBuf.length - 22; i >= 0; i--) {
+      if (tailView.getUint32(i, true) === 0x06054b50) {
+        eocdOff = i;
+        break;
+      }
+    }
+    if (eocdOff < 0) return null;
+
+    const cdSize = tailView.getUint32(eocdOff + 12, true);
+    const cdOffset = tailView.getUint32(eocdOff + 16, true);
+    const cdBuf = new Uint8Array(await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+    const cdView = new DataView(cdBuf.buffer);
+    const td = new TextDecoder("utf-8");
+
+    let pos = 0;
+    let entry = null;
+    while (pos + 46 <= cdBuf.length) {
+      if (cdView.getUint32(pos, true) !== 0x02014b50) break;
+      const method = cdView.getUint16(pos + 10, true);
+      const compSize = cdView.getUint32(pos + 20, true);
+      const nameLen = cdView.getUint16(pos + 28, true);
+      const extraLen = cdView.getUint16(pos + 30, true);
+      const commentLen = cdView.getUint16(pos + 32, true);
+      const lfhOff = cdView.getUint32(pos + 42, true);
+      const entryName = td.decode(cdBuf.subarray(pos + 46, pos + 46 + nameLen));
+      if (entryName === "AndroidManifest.xml") {
+        entry = { method, compSize, lfhOff };
+        break;
+      }
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+    if (!entry) return null;
+
+    const lfhHeader = new Uint8Array(await file.slice(entry.lfhOff, entry.lfhOff + 30).arrayBuffer());
+    const lfhView = new DataView(lfhHeader.buffer);
+    const fnLen = lfhView.getUint16(26, true);
+    const exLen = lfhView.getUint16(28, true);
+    const dataStart = entry.lfhOff + 30 + fnLen + exLen;
+    const compBlob = file.slice(dataStart, dataStart + entry.compSize);
+
+    let axmlBytes;
+    if (entry.method === 0) {
+      axmlBytes = new Uint8Array(await compBlob.arrayBuffer());
+    } else if (entry.method === 8 && typeof DecompressionStream !== "undefined") {
+      const ds = new DecompressionStream("deflate-raw");
+      const decompStream = compBlob.stream().pipeThrough(ds);
+      axmlBytes = new Uint8Array(await new Response(decompStream).arrayBuffer());
+    } else {
+      return null;
+    }
+
+    return parseAxmlManifestBytes(axmlBytes);
+  } catch (_) {
+    return null;
+  }
+}
+
+function parseAxmlManifestBytes(b) {
+  const view = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const utf8Dec = new TextDecoder("utf-8");
+  const utf16Dec = new TextDecoder("utf-16le");
+  const strings = [];
+  const resIds = [];
+  let off = 8;
+
+  while (off + 8 <= b.length) {
+    const type = view.getUint16(off, true);
+    const hdrSize = view.getUint16(off + 2, true);
+    const size = view.getUint32(off + 4, true);
+    if (size < 8) break;
+
+    if (type === 0x0001) {
+      const strCount = view.getUint32(off + 8, true);
+      const flags = view.getUint32(off + 16, true);
+      const strStart = off + view.getUint32(off + 20, true);
+      const isUtf8 = (flags & 0x100) !== 0;
+      for (let i = 0; i < strCount; i++) {
+        const sOff = strStart + view.getUint32(off + hdrSize + i * 4, true);
+        if (isUtf8) {
+          let p = sOff;
+          if (b[p++] & 0x80) p++;
+          let byteLen = b[p++];
+          if (byteLen & 0x80) byteLen = ((byteLen & 0x7f) << 8) | b[p++];
+          strings.push(utf8Dec.decode(b.subarray(p, p + byteLen)));
+        } else {
+          let p = sOff;
+          let charLen = view.getUint16(p, true);
+          p += 2;
+          if (charLen & 0x8000) {
+            charLen = ((charLen & 0x7fff) << 16) | view.getUint16(p, true);
+            p += 2;
+          }
+          strings.push(utf16Dec.decode(b.subarray(p, p + charLen * 2)));
+        }
+      }
+    } else if (type === 0x0180) {
+      const count = (size - 8) / 4;
+      for (let i = 0; i < count; i++) {
+        resIds.push(view.getUint32(off + 8 + i * 4, true));
+      }
+    } else if (type === 0x0102) {
+      const nameIdx = view.getUint32(off + 20, true);
+      if (strings[nameIdx] === "manifest") {
+        const attrSize = view.getUint16(off + 26, true);
+        const attrCount = view.getUint16(off + 28, true);
+        const out = {};
+        for (let i = 0; i < attrCount; i++) {
+          const a = off + 36 + i * attrSize;
+          const aNameIdx = view.getUint32(a + 4, true);
+          const aName = strings[aNameIdx];
+          const resId = resIds[aNameIdx] || 0;
+          const rawStrIdx = view.getInt32(a + 8, true);
+          const valType = b[a + 15];
+          const valData = view.getInt32(a + 16, true);
+          if (resId === 0x0101021b || aName === "versionCode") out.versionCode = valData;
+          if (resId === 0x0101021c || aName === "versionName") {
+            out.versionName = rawStrIdx >= 0 ? strings[rawStrIdx] : (valType === 3 ? strings[valData] : String(valData));
+          }
+          if (aName === "package") {
+            out.packageName = rawStrIdx >= 0 ? strings[rawStrIdx] : strings[valData];
+          }
+        }
+        return out;
+      }
+    }
+    off += size;
+  }
+  return null;
+}
+
+async function handleApkFilePicked(file) {
+  if (!file) return;
+  const parsed = await parseApkMetadataInBrowser(file);
+  state.pickedApk = {
+    file,
+    name: file.name,
+    sizeBytes: file.size,
+    parsed
+  };
+
+  const prev = getPreviousLatestRelease();
+  const isBn = state.lang === "BN";
+
+  $("upd-staging-box").classList.remove("hidden");
+  $("upd-picked-file-info").classList.remove("hidden");
+  $("val-upd-picked-name").textContent = `📦 ${file.name} (${formatBytes(file.size)})`;
+  if (parsed?.versionName) {
+    $("val-upd-picked-meta").textContent = isBn
+      ? `APK-তে পাওয়া ভার্সন: v${parsed.versionName} (Code ${parsed.versionCode || "--"}) • ${parsed.packageName || ""}`
+      : `Detected in APK: v${parsed.versionName} (Code ${parsed.versionCode || "--"}) • ${parsed.packageName || ""}`;
+  } else {
+    $("val-upd-picked-meta").textContent = isBn
+      ? "APK ফাইল প্রস্তুত — নিচে নতুন ভার্সন নাম লিখুন"
+      : "APK ready — enter version details below";
+  }
+
+  // Decide smart initial version values strictly newer than previous latest if needed
+  let initVerName = parsed?.versionName || "2.5";
+  let initVerCode = parsed?.versionCode || 5;
+  if (prev) {
+    if (compareVersionStrings(initVerName, prev.versionName) <= 0) {
+      initVerName = buildNextVersionSuggestions(prev.versionName)[0] || "2.5";
+    }
+    initVerCode = Math.max(Number(initVerCode) || 1, (Number(prev.versionCode) || 0) + 1);
+  }
+  $("input-upd-ver-name").value = initVerName;
+  $("input-upd-ver-code").value = String(initVerCode);
+  $("input-upd-notes").value = "";
+  $("input-upd-apk-url").value = "";
+  $("input-upd-apk-url").dataset.sizeBytes = String(file.size);
+
+  renderGlobalUpdaterSection();
+}
+
+function clearPickedApk() {
+  state.pickedApk = null;
+  if ($("input-upd-apk-file")) $("input-upd-apk-file").value = "";
+  $("upd-picked-file-info").classList.add("hidden");
+  $("upd-staging-box").classList.add("hidden");
+  $("upd-upload-progress-box").classList.add("hidden");
+  renderGlobalUpdaterSection();
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const s = String(reader.result || "");
+      const idx = s.indexOf(",");
+      resolve(idx >= 0 ? s.slice(idx + 1) : s);
+    };
+    reader.onerror = () => reject(reader.error || new Error("Failed to read APK file"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function ghJsonRequest(url, method, token, bodyObj) {
+  return fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    },
+    body: bodyObj ? JSON.stringify(bodyObj) : undefined
+  }).then(async (res) => {
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json?.message || `GitHub API HTTP ${res.status}`);
+    }
+    return json;
+  });
+}
+
+function uploadBlobWithProgress(repo, token, base64Content, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `https://api.github.com/repos/${repo}/git/blobs`);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("Accept", "application/vnd.github+json");
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        onProgress(Math.round((ev.loaded / ev.total) * 88));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const json = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status >= 200 && xhr.status < 300 && json.sha) {
+          resolve(json.sha);
+        } else {
+          reject(new Error(json?.message || `GitHub Blob HTTP ${xhr.status}`));
+        }
+      } catch (e) {
+        reject(e);
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error while uploading APK to GitHub"));
+    xhr.send(JSON.stringify({ content: base64Content, encoding: "base64" }));
+  });
+}
+
+async function uploadApkToGithubRepo(repo, token, repoPath, file, commitMsg, onProgress) {
+  if (onProgress) onProgress(3, state.lang === "BN" ? "APK প্রস্তুত হচ্ছে..." : "Preparing APK...");
+  const base64 = await readFileAsBase64(file);
+
+  const repoInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}`, "GET", token);
+  const branch = repoInfo.default_branch || "main";
+  const refInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/ref/heads/${branch}`, "GET", token);
+  const headCommitSha = refInfo.object.sha;
+  const commitInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/commits/${headCommitSha}`, "GET", token);
+  const baseTreeSha = commitInfo.tree.sha;
+
+  if (onProgress) onProgress(8, state.lang === "BN" ? "সার্ভারে আপলোড হচ্ছে..." : "Uploading APK binary...");
+  const blobSha = await uploadBlobWithProgress(repo, token, base64, (pct) => {
+    if (onProgress) onProgress(8 + Math.round(pct * 0.85), state.lang === "BN" ? "সার্ভারে আপলোড হচ্ছে..." : "Uploading APK binary...");
+  });
+
+  if (onProgress) onProgress(92, state.lang === "BN" ? "ভার্সন পাবলিশ হচ্ছে..." : "Committing release...");
+  const newTree = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/trees`, "POST", token, {
+    base_tree: baseTreeSha,
+    tree: [{ path: repoPath, mode: "100644", type: "blob", sha: blobSha }]
+  });
+  const newCommit = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/commits`, "POST", token, {
+    message: commitMsg,
+    tree: newTree.sha,
+    parents: [headCommitSha]
+  });
+  await ghJsonRequest(`https://api.github.com/repos/${repo}/git/refs/heads/${branch}`, "PATCH", token, {
+    sha: newCommit.sha,
+    force: false
+  });
+  if (onProgress) onProgress(100, state.lang === "BN" ? "সম্পন্ন!" : "Complete!");
+
+  return `https://raw.githubusercontent.com/${repo}/${branch}/${repoPath}`;
+}
+
+async function deleteGithubRepoFile(repo, token, repoPath, verName) {
+  if (!repo || !token || !repoPath) return false;
+  try {
+    const meta = await ghJsonRequest(`https://api.github.com/repos/${repo}/contents/${repoPath}`, "GET", token);
+    if (!meta?.sha) return false;
+    await ghJsonRequest(`https://api.github.com/repos/${repo}/contents/${repoPath}`, "DELETE", token, {
+      message: `Remove old APK release v${verName}`,
+      sha: meta.sha
+    });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function activateHistoryVersion(ver) {
+  if (!state.user || !ver) return;
+  try {
+    const ref = doc(db, "app_releases", state.user.uid);
+    const snap = await getDoc(ref);
+    const payload = {
+      adminUid: state.user.uid,
+      versionCode: Number(ver.versionCode) || 1,
+      versionName: String(ver.versionName || "1.0"),
+      apkUrl: String(ver.apkUrl || ""),
+      releaseNotes: String(ver.releaseNotes || ""),
+      githubRepo: String(ver.githubRepo || ""),
+      fileSizeBytes: Number(ver.fileSizeBytes || 0),
+      updatedAt: serverTimestamp()
+    };
+    if (!snap.exists()) {
+      await setDoc(ref, { ...payload, createdAt: serverTimestamp() });
+    } else {
+      await updateDoc(ref, payload);
+    }
+    showToast(state.lang === "BN" ? `v${ver.versionName} এখন পুশ করার জন্য সিলেক্ট করা হয়েছে` : `Selected v${ver.versionName} for install push`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function deleteHistoryVersion(ver) {
+  if (!state.user || !ver?.id) return;
+  const isBn = state.lang === "BN";
+  const ok = window.confirm(
+    isBn
+      ? `v${ver.versionName} (Code ${ver.versionCode}) ডিলিট করবেন?`
+      : `Delete v${ver.versionName} (Code ${ver.versionCode})?`
+  );
+  if (!ok) return;
+
+  try {
+    await deleteDoc(doc(db, "app_releases", state.user.uid, "versions", ver.id));
+    if (ver.repoPath && state.githubToken) {
+      const repo = normalizeGithubRepo(ver.githubRepo || state.githubRepoSaved || "");
+      await deleteGithubRepoFile(repo, state.githubToken, ver.repoPath, ver.versionName);
+    }
+
+    // If the deleted version was the active pointer, switch active pointer to next remaining version (or delete)
+    const activeRel = state.appRelease;
+    if (activeRel && Number(activeRel.versionCode) === Number(ver.versionCode) && activeRel.apkUrl === ver.apkUrl) {
+      const remaining = state.releaseHistory.filter((v) => v.id !== ver.id);
+      if (remaining.length > 0) {
+        await activateHistoryVersion(remaining[0]);
+      } else {
+        await deleteDoc(doc(db, "app_releases", state.user.uid)).catch(() => {});
+      }
+    }
+    showToast(isBn ? `v${ver.versionName} ডিলিট করা হয়েছে` : `Deleted v${ver.versionName}`);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
 function normalizeGithubRepo(input) {
   const cleaned = String(input || "")
     .trim()
@@ -1788,7 +2418,7 @@ function normalizeGithubRepo(input) {
 }
 
 async function fetchLatestGithubReleaseFromWeb() {
-  const repo = normalizeGithubRepo($("input-upd-repo").value);
+  const repo = normalizeGithubRepo($("input-upd-repo").value || state.githubRepoSaved);
   if (!repo.includes("/")) {
     showToast(state.lang === "BN" ? "সঠিক GitHub রিপো লিখুন (owner/repo)" : "Enter repo as owner/repo");
     return;
@@ -1806,10 +2436,11 @@ async function fetchLatestGithubReleaseFromWeb() {
     if (!apkAsset || !apkAsset.browser_download_url) {
       throw new Error(state.lang === "BN" ? "সর্বশেষ রিলিজে কোনো .apk ফাইল নেই" : "No .apk asset attached in latest release");
     }
-    const verName = String(data.tag_name || data.name || "").replace(/^v/i, "") || "2.2";
+    const verName = String(data.tag_name || data.name || "").replace(/^v/i, "") || "2.4";
     const codeMatch = `${data.tag_name || ""} ${data.name || ""}`.match(/(?:code|build|vcode)[=:\-_ ]*([0-9]{1,6})/i);
-    const parsedCode = codeMatch ? Number(codeMatch[1]) : (Number($("input-upd-ver-code").value) || 3);
+    const parsedCode = codeMatch ? Number(codeMatch[1]) : (Number($("input-upd-ver-code").value) || 5);
 
+    $("upd-staging-box").classList.remove("hidden");
     $("input-upd-repo").value = repo;
     $("input-upd-ver-name").value = verName;
     $("input-upd-ver-code").value = String(parsedCode);
@@ -1827,20 +2458,75 @@ async function fetchLatestGithubReleaseFromWeb() {
 
 async function publishAppReleaseFromWeb() {
   if (!state.user) return;
-  const apkUrl = ($("input-upd-apk-url").value || "").trim();
-  if (!apkUrl) {
-    showToast(state.lang === "BN" ? "APK ডাউনলোড লিংক দিন" : "Enter a valid APK URL");
-    return;
-  }
-  const versionCode = Math.max(1, Math.min(999999, Math.round(Number($("input-upd-ver-code").value) || 3)));
-  const versionName = ($("input-upd-ver-name").value || "2.2").trim().slice(0, 40);
+  if (!validateStagingVersion()) return;
+
+  const isBn = state.lang === "BN";
+  const versionCode = Math.max(1, Math.min(999999, Math.round(Number($("input-upd-ver-code").value) || 5)));
+  const versionName = ($("input-upd-ver-name").value || "").trim().replace(/^v/i, "").slice(0, 40);
   const releaseNotes = ($("input-upd-notes").value || "").trim().slice(0, 1000);
-  const githubRepo = normalizeGithubRepo($("input-upd-repo").value).slice(0, 200);
-  const fileSizeBytes = Number($("input-upd-apk-url").dataset.sizeBytes || state.appRelease?.fileSizeBytes || 0) || 0;
+  const githubRepo = normalizeGithubRepo($("input-upd-repo").value || state.githubRepoSaved || state.appRelease?.githubRepo || "").slice(0, 200);
+  const ghToken = (state.githubToken || $("input-upd-gh-token").value || "").trim();
+
+  let apkUrl = ($("input-upd-apk-url").value || "").trim();
+  let fileSizeBytes = Number($("input-upd-apk-url").dataset.sizeBytes || state.pickedApk?.sizeBytes || 0) || 0;
+  let fileName = state.pickedApk?.name || "atr-store.apk";
+  let repoPath = "";
 
   const btn = $("btn-upd-save-release");
+  const progBox = $("upd-upload-progress-box");
   btn.disabled = true;
+
   try {
+    if (state.pickedApk?.file) {
+      if (!githubRepo.includes("/") || !ghToken) {
+        $("upd-github-setup-accordion").open = true;
+        throw new Error(
+          isBn
+            ? "১-ক্লিক আপলোডের জন্য নিচে '🔑 অটো-আপলোড সেটআপ'-এ Repo ও GitHub Token একবার সেভ করুন।"
+            : "Save your Repo and GitHub Token once in '🔑 Auto-Upload Setup' below."
+        );
+      }
+      const safeVerSlug = versionName.replace(/[^a-zA-Z0-9._-]/g, "_");
+      fileName = `atr-store-v${safeVerSlug}-c${versionCode}.apk`;
+      repoPath = `releases/${fileName}`;
+      fileSizeBytes = state.pickedApk.sizeBytes;
+
+      progBox.classList.remove("hidden");
+      apkUrl = await uploadApkToGithubRepo(
+        githubRepo,
+        ghToken,
+        repoPath,
+        state.pickedApk.file,
+        `Upload Atr store v${versionName} (Code ${versionCode})`,
+        (pct, statusText) => {
+          $("bar-upd-upload-progress").style.width = `${pct}%`;
+          $("val-upd-upload-pct").textContent = `${pct}%`;
+          $("val-upd-upload-status").textContent = statusText;
+        }
+      );
+    }
+
+    if (!apkUrl) {
+      throw new Error(isBn ? "APK ফাইল সিলেক্ট করুন অথবা ডাইরেক্ট লিংক দিন" : "Pick an APK file or enter direct APK URL");
+    }
+
+    // 1. Save in version history collection so Admin can keep or delete old releases
+    const verDocId = `v_${versionCode}_${Date.now()}`;
+    await setDoc(doc(db, "app_releases", state.user.uid, "versions", verDocId), {
+      adminUid: state.user.uid,
+      versionCode,
+      versionName,
+      apkUrl: apkUrl.slice(0, 500),
+      releaseNotes,
+      githubRepo,
+      fileName: fileName.slice(0, 160),
+      repoPath: repoPath.slice(0, 260),
+      fileSizeBytes,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+
+    // 2. Update active/latest release doc for receivers
     const ref = doc(db, "app_releases", state.user.uid);
     const snap = await getDoc(ref);
     if (!snap.exists()) {
@@ -1866,11 +2552,15 @@ async function publishAppReleaseFromWeb() {
         updatedAt: serverTimestamp()
       });
     }
-    showToast(state.lang === "BN" ? `রিলিজ সেভ হয়েছে: v${versionName}` : `Release saved: v${versionName}`);
+
+    clearPickedApk();
+    showToast(isBn ? `✓ v${versionName} (Code ${versionCode}) আপলোড ও সেভ সম্পন্ন!` : `✓ Uploaded & saved v${versionName}!`);
   } catch (err) {
-    showToast(err.message || "Failed to save release");
+    showToast(err.message || "Failed to upload release");
   } finally {
+    progBox.classList.add("hidden");
     btn.disabled = false;
+    validateStagingVersion();
   }
 }
 
@@ -1902,13 +2592,14 @@ async function sendBatchOtaAction(targetDevices, actionType, autoPrompt) {
     showToast(state.lang === "BN" ? "কমপক্ষে ১টি ডিভাইস সিলেক্ট করুন" : "Select at least 1 device");
     return;
   }
-  const apkUrl = ($("input-upd-apk-url").value || state.appRelease?.apkUrl || "").trim();
-  const versionCode = Math.max(1, Math.round(Number($("input-upd-ver-code").value || state.appRelease?.versionCode || 3)));
-  const versionName = ($("input-upd-ver-name").value || state.appRelease?.versionName || "2.2").trim();
-  const fileSizeBytes = Number($("input-upd-apk-url").dataset.sizeBytes || state.appRelease?.fileSizeBytes || 0) || 0;
+  const rel = state.appRelease;
+  const apkUrl = (rel?.apkUrl || $("input-upd-apk-url").value || "").trim();
+  const versionCode = Math.max(1, Math.round(Number(rel?.versionCode || $("input-upd-ver-code").value || 5)));
+  const versionName = String(rel?.versionName || $("input-upd-ver-name").value || "2.4").trim();
+  const fileSizeBytes = Number(rel?.fileSizeBytes || $("input-upd-apk-url").dataset.sizeBytes || 0) || 0;
 
   if (actionType === "DOWNLOAD_APP_UPDATE" && !apkUrl) {
-    showToast(state.lang === "BN" ? "আগে APK লিংক সেভ করুন" : "Save an APK URL first");
+    showToast(state.lang === "BN" ? "আগে APK আপলোড ও সেভ করুন" : "Upload & save an APK first");
     return;
   }
 
@@ -2138,6 +2829,39 @@ function bindEvents() {
   $("btn-clear-logs").onclick = () => clearAllSubCollection("audit_logs");
 
   // Global & Per-Device OTA Updater
+  $("btn-upd-pick-apk").onclick = () => $("input-upd-apk-file").click();
+  $("input-upd-apk-file").onchange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) handleApkFilePicked(file);
+  };
+  $("btn-upd-clear-picked").onclick = clearPickedApk;
+  $("input-upd-ver-name").oninput = () => validateStagingVersion();
+  $("input-upd-ver-code").oninput = () => validateStagingVersion();
+  $("input-upd-apk-url").oninput = () => {
+    if ($("input-upd-apk-url").value.trim()) {
+      $("upd-staging-box").classList.remove("hidden");
+      validateStagingVersion();
+    }
+  };
+  $("btn-upd-save-gh-token").onclick = () => {
+    const repo = normalizeGithubRepo($("input-upd-repo").value);
+    const tok = ($("input-upd-gh-token").value || "").trim();
+    if (!repo.includes("/")) {
+      showToast(state.lang === "BN" ? "সঠিক GitHub রিপো লিখুন (owner/repo)" : "Enter repo as owner/repo");
+      return;
+    }
+    if (!tok) {
+      showToast(state.lang === "BN" ? "GitHub Token পেস্ট করুন" : "Paste your GitHub Token");
+      return;
+    }
+    state.githubRepoSaved = repo;
+    state.githubToken = tok;
+    localStorage.setItem("shieldsync_gh_repo", repo);
+    localStorage.setItem("shieldsync_gh_token", tok);
+    $("upd-github-setup-accordion").open = false;
+    renderGlobalUpdaterSection();
+    showToast(state.lang === "BN" ? "✓ অটো-আপলোড সেটআপ সেভ হয়েছে!" : "✓ GitHub auto-upload setup saved!");
+  };
   $("input-upd-repo").oninput = () => renderGlobalUpdaterSection();
   $("btn-upd-fetch-github").onclick = fetchLatestGithubReleaseFromWeb;
   $("btn-upd-save-release").onclick = publishAppReleaseFromWeb;
@@ -2150,7 +2874,7 @@ function bindEvents() {
     renderGlobalUpdaterSection();
   };
   $("btn-upd-select-outdated").onclick = () => {
-    const target = Number($("input-upd-ver-code").value || state.appRelease?.versionCode || 3);
+    const target = Number(state.appRelease?.versionCode || $("input-upd-ver-code").value || 5);
     state.updSelectedDeviceIds.clear();
     state.devices.forEach((d) => {
       if ((Number(d.appVersionCode) || 0) < target) {
