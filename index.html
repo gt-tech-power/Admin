@@ -300,6 +300,7 @@
               <span id="det-pill-bt" class="pill-badge mono">BT: --</span>
               <span id="det-pill-screen" class="pill-badge">Screen: --</span>
               <span id="det-pill-version" class="pill-badge mono">v--</span>
+              <span id="det-pill-frozen" class="pill-badge badge-coral hidden"></span>
             </div>
           </div>
 
@@ -316,6 +317,19 @@
 
           <!-- TAB 1: CONTROLS -->
           <div id="tab-CONTROLS" class="tab-panel">
+            <!-- Command Queue & Emergency Stop Card -->
+            <div id="cmd-control-card" class="glass-card glow-cyan stack-xs">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-cmd-control-title" class="card-title"></h3>
+                <span id="badge-cmds-state" class="pill-badge badge-emerald">ACTIVE</span>
+              </div>
+              <p id="lbl-cmd-control-desc" class="card-desc"></p>
+              <div class="row-gap wrap-gap">
+                <button id="btn-resume-cmds" class="btn btn-emerald flex-1 hidden" type="button"></button>
+                <button id="btn-clear-stop-cmds" class="btn btn-danger-outline flex-1" type="button"></button>
+              </div>
+            </div>
+
             <div class="quick-grid">
               <button id="act-flashlight" class="glass-action-tile" type="button">
                 <span class="tile-icon">🔦</span>
@@ -696,8 +710,14 @@
             </div>
 
             <div class="row-between wrap-gap">
-              <h3 id="lbl-recent-cmds" class="section-title"></h3>
-              <button id="btn-clear-cmds" class="btn-mini btn-mini-danger hidden" type="button"></button>
+              <div>
+                <h3 id="lbl-recent-cmds" class="section-title"></h3>
+                <p id="lbl-cmds-autoclean-hint" class="card-desc"></p>
+              </div>
+              <div class="row-gap wrap-gap">
+                <button id="btn-clear-stop-cmds-logs" class="btn-mini btn-mini-danger" type="button"></button>
+                <button id="btn-clear-cmds" class="btn-mini btn-mini-danger hidden" type="button"></button>
+              </div>
             </div>
             <div id="commands-list" class="stack-gap"></div>
 

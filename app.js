@@ -169,7 +169,7 @@ const STRINGS = {
     deleteBtn: "🗑 ডিলিট",
     noPrerec: "এখনো কোনো প্রি-রেকর্ডড ফাইল নেই। উপরের বাটন চেপে স্ক্রিনশট, ছবি বা অডিও ক্যাপচার করুন।",
     locSectionTitle: "লোকেশন ও ১-মিনিট ট্র্যাকার (অফলাইনেও সেভ)",
-    locSectionDesc: "প্রতি ১ মিনিটে GPS লোকেশন অটো-আপডেট হয়। ফোন অফলাইন হলেও সর্বশেষ লোকেশন ও সময় স্থায়ীভাবে সংরক্ষিত থাকে।",
+    locSectionDesc: "প্রতি ২-৩ মিনিটে ব্যাটারি ও ফ্রি কোটা-সেফ নিয়মে GPS লোকেশন আপডেট হয়। ফোন অফলাইন হলেও সর্বশেষ লোকেশন ও সময় স্থায়ীভাবে সংরক্ষিত থাকে।",
     locUpdatedAt: "সর্বশেষ লোকেশন আপডেট",
     refreshLocation: "🔄 এখনই লোকেশন নিন",
     openMaps: "🗺️ Google Maps-এ দেখুন",
@@ -194,7 +194,14 @@ const STRINGS = {
     healthy: "সুরক্ষিত",
     issues: "সমস্যা",
     unlinkDevice: "ডিভাইস সংযোগ বিচ্ছিন্ন করুন",
-    recentCmds: "সাম্প্রতিক রিমোট কমান্ড (সর্বশেষ ১০টি)",
+    cmdControlTitle: "কমান্ড কিউ ও জরুরি স্টপ",
+    clearStopCmds: "🛑 সব কমান্ড মুছে বন্ধ করুন",
+    resumeCmds: "▶ পুনরায় কমান্ড চালু করুন",
+    cmdsFrozenBanner: "কমান্ড বন্ধ করা আছে",
+    cmdsFrozenDesc: "এই ডিভাইসে সব পুরনো কমান্ড মুছে ফেলা হয়েছে এবং নতুন কমান্ড পাঠানো বন্ধ (Frozen) করা আছে। আবার পাঠাতে 'পুনরায় কমান্ড চালু করুন' চাপুন।",
+    cmdsActiveDesc: "সম্পন্ন কমান্ড রিসিভারে কাজ শেষে অটো-ডিলিট হয়ে যায় যাতে ফ্রি কোটা বাঁচে। জরুরি প্রয়োজনে সব কমান্ড মুছে নতুন কমান্ড ব্লক করতে পারেন।",
+    recentCmds: "চলমান / অপেক্ষমাণ কমান্ড কিউ",
+    cmdsAutoCleanHint: "কাজ শেষ হওয়া কমান্ড অটো-ডিলিট হয়; শুধু অপেক্ষমাণ কমান্ড এখানে দেখাবে।",
     auditLogs: "স্বচ্ছতা ও অ্যাক্টিভিটি অডিট লগ",
     logsKeep10Hint: "সর্বশেষ ১০টি লগ অটো-সেভ থাকে, পুরোনো লগ স্বয়ংক্রিয়ভাবে মুছে যায়।",
     clearAllLogs: "🗑 সব মুছুন",
@@ -322,7 +329,7 @@ const STRINGS = {
     deleteBtn: "🗑 Delete",
     noPrerec: "No captured files yet. Click any button above to capture a screenshot, photo, or audio clip.",
     locSectionTitle: "Location & 1-Min Auto Tracker (Saved Offline)",
-    locSectionDesc: "Auto-syncs GPS coordinates every 1 minute. Last valid coordinates and timestamp stay preserved even when the phone is offline.",
+    locSectionDesc: "Battery & quota-safe auto GPS sync every 2–3 minutes. Last valid coordinates remain preserved even when offline.",
     locUpdatedAt: "Last Location Updated",
     refreshLocation: "🔄 Refresh Location Now",
     openMaps: "🗺️ Open in Google Maps",
@@ -347,7 +354,14 @@ const STRINGS = {
     healthy: "Healthy",
     issues: "Issues",
     unlinkDevice: "Disconnect Device",
-    recentCmds: "Recent Command Status (Latest 10)",
+    cmdControlTitle: "Command Queue & Emergency Stop",
+    clearStopCmds: "🛑 Clear All & Stop Commands",
+    resumeCmds: "▶ Resume Commands",
+    cmdsFrozenBanner: "Commands Frozen",
+    cmdsFrozenDesc: "All commands were cleared and new commands are blocked by database rules. Tap 'Resume Commands' to allow commands again.",
+    cmdsActiveDesc: "Completed commands auto-delete on Receiver to protect free quota. Tap below to clear everything and block new commands.",
+    recentCmds: "Pending Commands Queue",
+    cmdsAutoCleanHint: "Completed commands auto-delete automatically; only pending items stay here.",
     auditLogs: "Transparency & Audit Log",
     logsKeep10Hint: "Only the latest 10 entries are kept; older records auto-delete automatically.",
     clearAllLogs: "🗑 Clear All",
@@ -435,11 +449,26 @@ function getHeartbeatMs(dev) {
   return 0;
 }
 
+function formatFirestoreError(err) {
+  const code = String(err?.code || "").toLowerCase();
+  const msg = String(err?.message || err || "");
+  if (
+    code.includes("resource-exhausted") ||
+    msg.toLowerCase().includes("quota") ||
+    msg.toLowerCase().includes("resource_exhausted")
+  ) {
+    return state.lang === "BN"
+      ? "⚠️ আজকের Firebase ফ্রি কোটা শেষ হয়েছে। কোটা রিসেট না হওয়া পর্যন্ত নতুন কমান্ড বা সিঙ্ক হবে না।"
+      : "⚠️ Daily Firebase free quota exceeded. Writes will resume after daily reset.";
+  }
+  return msg || "Operation failed";
+}
+
 function isDeviceOnline(dev) {
   if (!dev || dev.online !== true) return false;
   const hbMs = getHeartbeatMs(dev);
   if (hbMs <= 0) return false;
-  return (Date.now() - hbMs) <= 70000;
+  return (Date.now() - hbMs) <= 420000;
 }
 
 function formatLastSeen(ms) {
@@ -650,7 +679,11 @@ function applyTranslations() {
   $("lbl-uninstall-desc").textContent = t.uninstallDesc;
   $("lbl-perm-health").textContent = t.permHealth;
   $("btn-unlink-device").textContent = t.unlinkDevice;
+  $("lbl-cmd-control-title").textContent = t.cmdControlTitle;
+  $("btn-clear-stop-cmds").textContent = t.clearStopCmds;
+  $("btn-resume-cmds").textContent = t.resumeCmds;
   $("lbl-recent-cmds").textContent = t.recentCmds;
+  $("lbl-cmds-autoclean-hint").textContent = t.cmdsAutoCleanHint;
   $("lbl-audit-logs").textContent = t.auditLogs;
   $("lbl-logs-keep10-hint").textContent = t.logsKeep10Hint;
   $("btn-clear-cmds").textContent = t.clearAllLogs;
@@ -825,7 +858,7 @@ function subscribeAdminDevices(user) {
       renderGlobalUpdaterSection();
       renderSelectedDeviceDetails();
     },
-    (err) => showToast(`Devices sync error: ${err.message}`)
+    (err) => showToast(`Devices sync error: ${formatFirestoreError(err)}`)
   );
 }
 
@@ -908,30 +941,27 @@ function subscribeSelectedDeviceStreams(deviceId) {
     }
   );
 
-  // 4. Audit Logs (Latest 10 + Auto-Trim)
+  // 4. Audit Logs (Latest 10 + Auto-Trim when > 15 to save reads/writes)
   const u4 = onSnapshot(
     query(collection(db, "devices", deviceId, "audit_logs"), where("adminUid", "==", uid)),
     (snap) => {
       const sorted = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
-      if (sorted.length > 10) {
+      if (sorted.length > 15) {
         trimSubCollectionTo10(deviceId, "audit_logs");
       }
       renderAuditLogs(sorted.slice(0, 10));
     }
   );
 
-  // 5. Recent Commands (Latest 10 + Auto-Trim)
+  // 5. Pending Commands Queue (Receiver auto-deletes executed commands)
   const u5 = onSnapshot(
     query(collection(db, "devices", deviceId, "commands"), where("adminUid", "==", uid)),
     (snap) => {
       const sorted = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
-      if (sorted.length > 10) {
-        trimSubCollectionTo10(deviceId, "commands");
-      }
       renderRecentCommands(sorted.slice(0, 10));
     }
   );
@@ -1021,6 +1051,12 @@ function renderDevicesList() {
     health.textContent = missingTotal > 0 ? `⚠ ${missingTotal}` : `✓ ${t.healthy}`;
 
     badges.append(bat, spd, scrPill, verPill, health);
+    if (dev.commandsFrozen) {
+      const frz = document.createElement("span");
+      frz.className = "pill-badge badge-coral";
+      frz.textContent = `🛑 ${t.cmdsFrozenBanner}`;
+      badges.appendChild(frz);
+    }
     card.append(topRow, badges);
     container.appendChild(card);
   }
@@ -1366,6 +1402,35 @@ function renderSelectedDeviceDetails() {
   $("det-pill-screen").textContent = scrInfo.text;
   $("det-pill-version").className = "pill-badge badge-cyan mono";
   $("det-pill-version").textContent = dev.appVersionName ? `v${dev.appVersionName} (${dev.appVersionCode || 0})` : "Legacy";
+
+  const isFrozen = !!dev.commandsFrozen;
+  const frozenPill = $("det-pill-frozen");
+  if (frozenPill) {
+    frozenPill.textContent = `🛑 ${t.cmdsFrozenBanner}`;
+    frozenPill.classList.toggle("hidden", !isFrozen);
+  }
+  const cmdCard = $("cmd-control-card");
+  if (cmdCard) {
+    cmdCard.className = `glass-card stack-xs ${isFrozen ? "glow-coral" : "glow-cyan"}`;
+  }
+  const cmdStateBadge = $("badge-cmds-state");
+  if (cmdStateBadge) {
+    cmdStateBadge.className = `pill-badge ${isFrozen ? "badge-coral" : "badge-emerald"}`;
+    cmdStateBadge.textContent = isFrozen ? t.cmdsFrozenBanner : t.statusOn;
+  }
+  const cmdDesc = $("lbl-cmd-control-desc");
+  if (cmdDesc) {
+    cmdDesc.textContent = isFrozen ? t.cmdsFrozenDesc : t.cmdsActiveDesc;
+  }
+  const resumeBtn = $("btn-resume-cmds");
+  if (resumeBtn) {
+    resumeBtn.classList.toggle("hidden", !isFrozen);
+  }
+  const stopBtnLogs = $("btn-clear-stop-cmds-logs");
+  if (stopBtnLogs) {
+    stopBtnLogs.textContent = isFrozen ? t.resumeCmds : t.clearStopCmds;
+    stopBtnLogs.className = `btn-mini ${isFrozen ? "btn-mini-emerald" : "btn-mini-danger"}`;
+  }
 
   // App Update Tab (TAB 7)
   $("val-det-upd-lastseen").textContent = `${t.lastSeen} ${formatLastSeen(getHeartbeatMs(dev))}`;
@@ -1894,25 +1959,33 @@ async function generatePairingCode() {
     state.pairingTimerInterval = setInterval(tickTimer, 1000);
     showToast(state.lang === "BN" ? `নতুন কোড তৈরি হয়েছে: ${code}` : `Pairing code generated: ${code}`);
   } catch (err) {
-    showToast(err.message || "Failed to generate code");
+    showToast(formatFirestoreError(err));
   } finally {
     btn.disabled = false;
   }
 }
 
 const trimInFlight = new Set();
+const trimLastMs = new Map();
 
-async function trimSubCollectionTo10(deviceId, subCol) {
+async function trimSubCollectionTo10(deviceId, subCol, force = false) {
   if (!state.user || !deviceId) return;
   const key = `${deviceId}:${subCol}`;
+  const now = Date.now();
+  if (!force && now - (trimLastMs.get(key) || 0) < 120000) return;
   if (trimInFlight.has(key)) return;
   trimInFlight.add(key);
+  trimLastMs.set(key, now);
   try {
     const snap = await getDocs(
       query(collection(db, "devices", deviceId, subCol), where("adminUid", "==", state.user.uid))
     );
-    if (snap.docs.length <= 10) return;
-    const sorted = snap.docs
+    const docs = subCol === "commands"
+      ? snap.docs.filter((d) => d.data().status !== "PENDING")
+      : snap.docs;
+    const triggerLimit = force ? 10 : 15;
+    if (docs.length <= triggerLimit) return;
+    const sorted = docs
       .map((d) => ({ ref: d.ref, data: d.data() }))
       .sort((a, b) => (b.data.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.data.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
     const toDelete = sorted.slice(10);
@@ -1946,13 +2019,87 @@ async function clearAllSubCollection(subCol) {
     }
     showToast(state.lang === "BN" ? "সবগুলো এন্ট্রি মুছে ফেলা হয়েছে" : "All entries cleared");
   } catch (err) {
-    showToast(err.message || "Delete failed");
+    showToast(formatFirestoreError(err));
+  }
+}
+
+function notifyCommandsFrozen() {
+  showToast(
+    state.lang === "BN"
+      ? "🛑 কমান্ড বন্ধ করা আছে! আগে 'পুনরায় কমান্ড চালু করুন' চাপুন।"
+      : "🛑 Commands are frozen! Tap 'Resume Commands' first."
+  );
+}
+
+async function clearAllAndStopCommands() {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return;
+  const btn1 = $("btn-clear-stop-cmds");
+  const btn2 = $("btn-clear-stop-cmds-logs");
+  if (btn1) btn1.disabled = true;
+  if (btn2) btn2.disabled = true;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "devices", dev.id, "commands"), where("adminUid", "==", state.user.uid))
+    );
+    if (!snap.empty) {
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const d of snap.docs.slice(i, i + 400)) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
+      }
+    }
+    await updateDoc(doc(db, "devices", dev.id), {
+      commandsFrozen: true,
+      updatedAt: serverTimestamp()
+    });
+    showToast(
+      state.lang === "BN"
+        ? "🛑 সব কমান্ড মুছে ফেলা হয়েছে এবং নতুন কমান্ড বন্ধ করা হয়েছে"
+        : "🛑 All commands cleared and new commands blocked"
+    );
+  } catch (err) {
+    showToast(formatFirestoreError(err));
+  } finally {
+    if (btn1) btn1.disabled = false;
+    if (btn2) btn2.disabled = false;
+  }
+}
+
+async function resumeCommands() {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return;
+  const btn1 = $("btn-resume-cmds");
+  const btn2 = $("btn-clear-stop-cmds-logs");
+  if (btn1) btn1.disabled = true;
+  if (btn2) btn2.disabled = true;
+  try {
+    await updateDoc(doc(db, "devices", dev.id), {
+      commandsFrozen: false,
+      updatedAt: serverTimestamp()
+    });
+    showToast(
+      state.lang === "BN"
+        ? "▶ কমান্ড সিস্টেম আবার চালু হয়েছে"
+        : "▶ Commands resumed"
+    );
+  } catch (err) {
+    showToast(formatFirestoreError(err));
+  } finally {
+    if (btn1) btn1.disabled = false;
+    if (btn2) btn2.disabled = false;
   }
 }
 
 async function sendCommand(type, { stream = "", intValue = 0, boolValue = false, textValue = "", xPct = 0.0, yPct = 0.0 } = {}) {
   const dev = getSelectedDevice();
   if (!dev || !state.user) return;
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return;
+  }
   const cmdId = genId("cmd");
   try {
     await setDoc(doc(db, "devices", dev.id, "commands", cmdId), {
@@ -1971,16 +2118,19 @@ async function sendCommand(type, { stream = "", intValue = 0, boolValue = false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
-    trimSubCollectionTo10(dev.id, "commands");
     showToast(state.lang === "BN" ? `কমান্ড পাঠানো হয়েছে: ${type}` : `Sent: ${type}`);
   } catch (err) {
-    showToast(err.message || "Command failed");
+    showToast(formatFirestoreError(err));
   }
 }
 
 async function applyStreamConfig(profile, qualityPct, fps, bitrateKbps) {
   const dev = getSelectedDevice();
   if (!dev) return;
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return;
+  }
   try {
     await updateDoc(doc(db, "devices", dev.id), {
       streamProfile: profile,
@@ -1996,13 +2146,17 @@ async function applyStreamConfig(profile, qualityPct, fps, bitrateKbps) {
       yPct: Number(bitrateKbps)
     });
   } catch (err) {
-    showToast(err.message);
+    showToast(formatFirestoreError(err));
   }
 }
 
 async function toggleLostMode() {
   const dev = getSelectedDevice();
   if (!dev) return;
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return;
+  }
   const enable = !dev.lostModeActive;
   const msg = ($("input-lost-msg").value || "").trim() || "Device Lost! Please contact owner.";
   try {
@@ -2014,7 +2168,7 @@ async function toggleLostMode() {
     });
     await sendCommand("SET_LOST_MODE", { boolValue: enable, intValue: enable ? 1 : 0, textValue: msg });
   } catch (err) {
-    showToast(err.message);
+    showToast(formatFirestoreError(err));
   }
 }
 
@@ -2028,7 +2182,7 @@ async function setRetentionDays(days) {
     });
     showToast(state.lang === "BN" ? `রিটেনশন টাইমার ${days} দিন সেট হয়েছে` : `Retention set to ${days} days`);
   } catch (err) {
-    showToast(err.message);
+    showToast(formatFirestoreError(err));
   }
 }
 
@@ -2044,7 +2198,7 @@ async function unlinkSelectedDevice() {
     selectDevice(null);
     showToast(state.lang === "BN" ? "ডিভাইস সংযোগ বিচ্ছিন্ন হয়েছে" : "Device unlinked");
   } catch (err) {
-    showToast(err.message);
+    showToast(formatFirestoreError(err));
   }
 }
 
@@ -2264,7 +2418,9 @@ function ghJsonRequest(url, method, token, bodyObj) {
   }).then(async (res) => {
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(json?.message || `GitHub API HTTP ${res.status}`);
+      const err = new Error(json?.message || `GitHub API HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
     }
     return json;
   });
@@ -2300,22 +2456,61 @@ function uploadBlobWithProgress(repo, token, base64Content, onProgress) {
 }
 
 async function uploadApkToGithubRepo(repo, token, repoPath, file, commitMsg, onProgress) {
-  if (onProgress) onProgress(3, state.lang === "BN" ? "APK প্রস্তুত হচ্ছে..." : "Preparing APK...");
+  const isBn = state.lang === "BN";
+  if (onProgress) onProgress(3, isBn ? "APK প্রস্তুত হচ্ছে..." : "Preparing APK...");
   const base64 = await readFileAsBase64(file);
 
-  const repoInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}`, "GET", token);
+  let repoInfo;
+  try {
+    repoInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}`, "GET", token);
+  } catch (e) {
+    if (e.status === 404) {
+      throw new Error(
+        isBn
+          ? `GitHub রিপো '${repo}' পাওয়া যায়নি অথবা আপনার টোকেনে এই রিপোর অনুমতি নেই।`
+          : `GitHub repo '${repo}' not found or token lacks access.`
+      );
+    }
+    throw e;
+  }
+
+  if (repoInfo.private) {
+    throw new Error(
+      isBn
+        ? `⚠️ '${repo}' রিপোটি Private! ফোন থেকে ডাউনলোডের জন্য GitHub Repo Settings থেকে এটিকে Public করে নিন।`
+        : `⚠️ Repo '${repo}' is Private! Make it Public in GitHub settings so phones can download updates.`
+    );
+  }
+
   const branch = repoInfo.default_branch || "main";
-  const refInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/ref/heads/${branch}`, "GET", token);
+  let refInfo;
+  try {
+    refInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/ref/heads/${branch}`, "GET", token);
+  } catch (e) {
+    if (e.status === 404 || e.status === 409) {
+      // Empty GitHub repo (no README / no initial commit yet) — auto-initialize with README.md
+      if (onProgress) onProgress(5, isBn ? "খালি রিপো চালু করা হচ্ছে..." : "Initializing empty repo...");
+      await ghJsonRequest(`https://api.github.com/repos/${repo}/contents/README.md`, "PUT", token, {
+        message: "Initialize Atr store APK releases repository",
+        content: btoa("# Atr store Releases\nAPK updates managed by Web Admin.\n"),
+        branch
+      });
+      refInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/ref/heads/${branch}`, "GET", token);
+    } else {
+      throw e;
+    }
+  }
+
   const headCommitSha = refInfo.object.sha;
   const commitInfo = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/commits/${headCommitSha}`, "GET", token);
   const baseTreeSha = commitInfo.tree.sha;
 
-  if (onProgress) onProgress(8, state.lang === "BN" ? "সার্ভারে আপলোড হচ্ছে..." : "Uploading APK binary...");
+  if (onProgress) onProgress(8, isBn ? "সার্ভারে আপলোড হচ্ছে..." : "Uploading APK binary...");
   const blobSha = await uploadBlobWithProgress(repo, token, base64, (pct) => {
-    if (onProgress) onProgress(8 + Math.round(pct * 0.85), state.lang === "BN" ? "সার্ভারে আপলোড হচ্ছে..." : "Uploading APK binary...");
+    if (onProgress) onProgress(8 + Math.round(pct * 0.85), isBn ? "সার্ভারে আপলোড হচ্ছে..." : "Uploading APK binary...");
   });
 
-  if (onProgress) onProgress(92, state.lang === "BN" ? "ভার্সন পাবলিশ হচ্ছে..." : "Committing release...");
+  if (onProgress) onProgress(92, isBn ? "ভার্সন পাবলিশ হচ্ছে..." : "Committing release...");
   const newTree = await ghJsonRequest(`https://api.github.com/repos/${repo}/git/trees`, "POST", token, {
     base_tree: baseTreeSha,
     tree: [{ path: repoPath, mode: "100644", type: "blob", sha: blobSha }]
@@ -2329,7 +2524,7 @@ async function uploadApkToGithubRepo(repo, token, repoPath, file, commitMsg, onP
     sha: newCommit.sha,
     force: false
   });
-  if (onProgress) onProgress(100, state.lang === "BN" ? "সম্পন্ন!" : "Complete!");
+  if (onProgress) onProgress(100, isBn ? "সম্পন্ন!" : "Complete!");
 
   return `https://raw.githubusercontent.com/${repo}/${branch}/${repoPath}`;
 }
@@ -2566,6 +2761,7 @@ async function publishAppReleaseFromWeb() {
 
 async function sendCommandToSpecificDevice(dev, type, { stream = "", intValue = 0, boolValue = false, textValue = "", xPct = 0.0, yPct = 0.0 } = {}) {
   if (!dev || !state.user) return false;
+  if (dev.commandsFrozen) return false;
   const cmdId = genId("cmd");
   await setDoc(doc(db, "devices", dev.id, "commands", cmdId), {
     ownerUid: dev.ownerUid,
@@ -2583,13 +2779,17 @@ async function sendCommandToSpecificDevice(dev, type, { stream = "", intValue = 
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
-  trimSubCollectionTo10(dev.id, "commands");
   return true;
 }
 
 async function sendBatchOtaAction(targetDevices, actionType, autoPrompt) {
   if (!targetDevices || targetDevices.length === 0) {
     showToast(state.lang === "BN" ? "কমপক্ষে ১টি ডিভাইস সিলেক্ট করুন" : "Select at least 1 device");
+    return;
+  }
+  const activeTargets = targetDevices.filter((d) => !d.commandsFrozen);
+  if (activeTargets.length === 0) {
+    notifyCommandsFrozen();
     return;
   }
   const rel = state.appRelease;
@@ -2604,18 +2804,18 @@ async function sendBatchOtaAction(targetDevices, actionType, autoPrompt) {
   }
 
   let sent = 0;
-  for (const dev of targetDevices) {
+  for (const dev of activeTargets) {
     try {
-      await sendCommandToSpecificDevice(dev, actionType, {
+      const ok = await sendCommandToSpecificDevice(dev, actionType, {
         stream: versionName,
         intValue: versionCode,
         boolValue: !!autoPrompt,
         textValue: apkUrl,
         xPct: fileSizeBytes
       });
-      sent++;
+      if (ok) sent++;
     } catch (e) {
-      showToast(e.message);
+      showToast(formatFirestoreError(e));
     }
   }
   showToast(
@@ -2816,13 +3016,26 @@ function bindEvents() {
   $("toggle-uninstall-block").onchange = async (e) => {
     const dev = getSelectedDevice();
     if (!dev) return;
+    if (dev.commandsFrozen) {
+      e.target.checked = !!dev.uninstallBlockEnabled;
+      notifyCommandsFrozen();
+      return;
+    }
     const enabled = !!e.target.checked;
     try {
       await updateDoc(doc(db, "devices", dev.id), { uninstallBlockEnabled: enabled, updatedAt: serverTimestamp() });
       await sendCommand("SET_UNINSTALL_BLOCK", { boolValue: enabled });
     } catch (err) {
-      showToast(err.message);
+      e.target.checked = !!dev.uninstallBlockEnabled;
+      showToast(formatFirestoreError(err));
     }
+  };
+  $("btn-clear-stop-cmds").onclick = clearAllAndStopCommands;
+  $("btn-resume-cmds").onclick = resumeCommands;
+  $("btn-clear-stop-cmds-logs").onclick = () => {
+    const dev = getSelectedDevice();
+    if (dev?.commandsFrozen) resumeCommands();
+    else clearAllAndStopCommands();
   };
   $("btn-unlink-device").onclick = unlinkSelectedDevice;
   $("btn-clear-cmds").onclick = () => clearAllSubCollection("commands");

@@ -321,6 +321,12 @@ html, body {
   border-color: rgba(251, 113, 133, 0.42);
 }
 
+.btn-mini-emerald {
+  background: rgba(52, 211, 153, 0.16);
+  color: var(--emerald);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
 .icon-del-btn {
   min-width: 34px;
   min-height: 34px;
