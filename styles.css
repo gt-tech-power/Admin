@@ -1093,3 +1093,37 @@ input[type="range"] {
     display: none;
   }
 }
+
+/* Global Updater Accordion & Multi-Device Rows */
+.upd-accordion summary {
+  list-style: none;
+  cursor: pointer;
+}
+.upd-accordion summary::-webkit-details-marker {
+  display: none;
+}
+.upd-body {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+.upd-device-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+}
+.upd-device-row.checked {
+  border-color: rgba(10, 132, 255, 0.65);
+  background: rgba(10, 132, 255, 0.12);
+}
+.upd-device-row-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+

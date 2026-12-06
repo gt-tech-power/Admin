@@ -129,6 +129,68 @@
           </div>
         </section>
 
+        <details id="global-updater-accordion" class="glass-card glow-blue upd-accordion">
+          <summary class="upd-summary row-between wrap-gap">
+            <div>
+              <h2 id="lbl-global-updater-title" class="card-title"></h2>
+              <div id="lbl-global-updater-sub" class="card-desc"></div>
+            </div>
+            <span id="badge-release-summary" class="pill-badge badge-cyan mono">v--</span>
+          </summary>
+
+          <div class="stack-gap upd-body">
+            <label for="input-upd-repo" class="stat-label" id="lbl-upd-repo"></label>
+            <input id="input-upd-repo" class="glass-input mono" type="text" placeholder="username/ShieldSync" />
+
+            <div class="row-gap wrap-gap">
+              <button id="btn-upd-fetch-github" class="btn btn-outline flex-1" type="button"></button>
+              <a id="btn-upd-open-github" class="btn btn-outline flex-1" href="https://github.com" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+
+            <div class="two-col-grid">
+              <div class="stack-xs">
+                <label for="input-upd-ver-name" class="stat-label" id="lbl-upd-ver-name"></label>
+                <input id="input-upd-ver-name" class="glass-input mono" type="text" value="2.2" />
+              </div>
+              <div class="stack-xs">
+                <label for="input-upd-ver-code" class="stat-label" id="lbl-upd-ver-code"></label>
+                <input id="input-upd-ver-code" class="glass-input mono" type="number" min="1" value="3" />
+              </div>
+            </div>
+
+            <div class="stack-xs">
+              <label for="input-upd-apk-url" class="stat-label" id="lbl-upd-apk-url"></label>
+              <input id="input-upd-apk-url" class="glass-input mono" type="url" placeholder="https://github.com/.../releases/download/v2.2/app-debug.apk" />
+            </div>
+
+            <div class="stack-xs">
+              <label for="input-upd-notes" class="stat-label" id="lbl-upd-notes"></label>
+              <textarea id="input-upd-notes" rows="2" class="glass-input"></textarea>
+            </div>
+
+            <button id="btn-upd-save-release" class="btn btn-primary btn-full" type="button"></button>
+
+            <div class="row-between wrap-gap">
+              <strong id="lbl-upd-select-devices" class="stat-label"></strong>
+              <div class="row-gap">
+                <button id="btn-upd-select-all" class="btn-mini" type="button"></button>
+                <button id="btn-upd-select-outdated" class="btn-mini" type="button"></button>
+              </div>
+            </div>
+            <div id="upd-batch-devices-list" class="stack-xs"></div>
+
+            <label class="row-between wrap-gap" style="cursor:pointer;">
+              <span id="lbl-upd-auto-prompt" class="card-desc"></span>
+              <input id="chk-upd-auto-prompt" type="checkbox" checked />
+            </label>
+
+            <div class="two-col-grid">
+              <button id="btn-upd-batch-download" class="btn btn-primary" type="button"></button>
+              <button id="btn-upd-batch-install" class="btn btn-emerald" type="button"></button>
+            </div>
+          </div>
+        </details>
+
         <section class="devices-section">
           <div class="row-between section-header">
             <h2 id="lbl-my-devices" class="section-title"></h2>
@@ -155,6 +217,7 @@
                 <div>
                   <h2 id="det-device-name" class="device-title"></h2>
                   <div id="det-device-meta" class="device-meta mono"></div>
+                  <div id="det-last-seen" class="device-meta mono"></div>
                 </div>
               </div>
               <span id="det-status-badge" class="pill-badge"></span>
@@ -163,10 +226,12 @@
               <span id="det-pill-wifi" class="pill-badge mono">Wi-Fi: --</span>
               <span id="det-pill-mobdata" class="pill-badge mono">Data: --</span>
               <span id="det-pill-bt" class="pill-badge mono">BT: --</span>
+              <span id="det-pill-screen" class="pill-badge">Screen: --</span>
+              <span id="det-pill-version" class="pill-badge mono">v--</span>
             </div>
           </div>
 
-          <!-- 6-Tab Bar -->
+          <!-- 7-Tab Bar -->
           <nav class="segmented-tabs" role="tablist">
             <button class="tab-btn active" data-tab="CONTROLS" type="button"></button>
             <button class="tab-btn" data-tab="LIVE_VIEW" type="button"></button>
@@ -174,6 +239,7 @@
             <button class="tab-btn" data-tab="LOCATION" type="button"></button>
             <button class="tab-btn" data-tab="ANALYTICS" type="button"></button>
             <button class="tab-btn" data-tab="HEALTH_LOGS" type="button"></button>
+            <button class="tab-btn" data-tab="APP_UPDATE" type="button"></button>
           </nav>
 
           <!-- TAB 1: CONTROLS -->
@@ -571,6 +637,53 @@
               <button id="btn-clear-logs" class="btn-mini btn-mini-danger hidden" type="button"></button>
             </div>
             <div id="audit-logs-list" class="stack-gap"></div>
+          </div>
+
+          <!-- TAB 7: APP UPDATES & LIVE SCREEN/LOCK -->
+          <div id="tab-APP_UPDATE" class="tab-panel hidden">
+            <div class="glass-card glow-cyan stack-gap">
+              <div class="row-between wrap-gap">
+                <div>
+                  <h3 id="lbl-det-screen-title" class="card-title"></h3>
+                  <div id="val-det-upd-lastseen" class="device-meta mono"></div>
+                </div>
+                <span id="val-det-screen-badge" class="pill-badge">--</span>
+              </div>
+            </div>
+
+            <div class="glass-card glow-blue stack-gap">
+              <h3 id="lbl-det-upd-title" class="card-title"></h3>
+              <div class="two-col-grid">
+                <div class="glass-stat">
+                  <div id="lbl-det-installed-ver" class="stat-label"></div>
+                  <div id="val-det-installed-ver" class="stat-val accent-cyan mono">--</div>
+                </div>
+                <div class="glass-stat">
+                  <div id="lbl-det-target-ver" class="stat-label"></div>
+                  <div id="val-det-target-ver" class="stat-val accent-emerald mono">--</div>
+                </div>
+              </div>
+
+              <div class="row-between wrap-gap">
+                <span id="val-det-upd-state" class="pill-badge badge-cyan">--</span>
+                <span id="val-det-upd-speed" class="mono accent-cyan">--</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-det-upd-progress" class="progress-fill" style="width: 0%;"></div>
+              </div>
+              <div id="val-det-upd-bytes" class="device-meta mono">0 MB / 0 MB (0%)</div>
+              <div id="val-det-upd-error" class="perm-alert coral hidden"></div>
+
+              <label class="row-between wrap-gap" style="cursor:pointer;">
+                <span id="lbl-det-auto-prompt" class="card-desc"></span>
+                <input id="chk-det-auto-prompt" type="checkbox" checked />
+              </label>
+
+              <div class="row-gap wrap-gap">
+                <button id="btn-det-download-update" class="btn btn-primary flex-1" type="button"></button>
+                <button id="btn-det-install-prompt" class="btn btn-emerald flex-1" type="button"></button>
+              </div>
+            </div>
           </div>
         </div>
       </section>

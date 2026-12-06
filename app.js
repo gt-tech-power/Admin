@@ -14,6 +14,7 @@ import {
   getFirestore,
   collection,
   doc,
+  getDoc,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -73,10 +74,38 @@ const STRINGS = {
       PRE_RECORDED: "প্রি-রেকর্ডড",
       LOCATION: "লোকেশন",
       ANALYTICS: "ডেটা ও অ্যাপ",
-      HEALTH_LOGS: "হেলথ ও লগ"
+      HEALTH_LOGS: "হেলথ ও লগ",
+      APP_UPDATE: "অ্যাপ আপডেট"
     },
     online: "অনলাইন",
     offline: "অফলাইন",
+    lastSeen: "সর্বশেষ সক্রিয়:",
+    screenUnlockedOn: "স্ক্রিন চালু • আনলক",
+    screenLockedOn: "স্ক্রিন চালু • লকড",
+    screenLockedOff: "স্ক্রিন বন্ধ • লকড",
+    updaterTitle: "অ্যাপ আপডেট ও ব্যাচ পুশ",
+    updaterSub: "GitHub বা ডাইরেক্ট APK দিয়ে সব ডিভাইস আপডেট করুন",
+    updaterRepo: "GitHub রিপো (owner/repo)",
+    updaterFetchGh: "🔄 GitHub আনুন",
+    updaterOpenGh: "↗ GitHub-এ আপলোড",
+    updaterVerName: "ভার্সন নাম",
+    updaterVerCode: "ভার্সন কোড",
+    updaterApkUrl: "ডাইরেক্ট .apk লিংক",
+    updaterNotes: "রিলিজ নোট (আপডেটের পর দেখাবে)",
+    updaterSave: "💾 রিলিজ সেভ করুন",
+    updaterSelectDevices: "ডিভাইস নির্বাচন",
+    updaterSelectAll: "সব সিলেক্ট",
+    updaterSelectOutdated: "পুরোনোগুলো",
+    updaterAutoPrompt: "ডাউনলোডের পর অটো ইনস্টল পপআপ",
+    updaterBatchDl: "⬇ ডাউনলোড পুশ",
+    updaterBatchInst: "📲 ইনস্টল পপআপ",
+    detScreenTitle: "রিসিভার স্ক্রিন ও লক অবস্থা",
+    detUpdTitle: "ইন-অ্যাপ আপডেট নিয়ন্ত্রণ",
+    detInstalledVer: "ইনস্টলড ভার্সন",
+    detTargetVer: "টার্গেট রিলিজ",
+    detAutoPrompt: "ডাউনলোডের পর অটো ইনস্টল পপআপ পাঠাও",
+    detDlBtn: "⬇ আপডেট ডাউনলোড",
+    detInstBtn: "📲 ইনস্টল পপআপ পাঠান",
     paused: "মালিক কর্তৃক বিরতি",
     flashlight: "ফ্ল্যাশলাইট",
     lockScreen: "স্ক্রিন লক",
@@ -189,10 +218,38 @@ const STRINGS = {
       PRE_RECORDED: "Pre-Recorded",
       LOCATION: "Location",
       ANALYTICS: "Data & Apps",
-      HEALTH_LOGS: "Health & Logs"
+      HEALTH_LOGS: "Health & Logs",
+      APP_UPDATE: "App Updates"
     },
     online: "Online",
     offline: "Offline",
+    lastSeen: "Last seen:",
+    screenUnlockedOn: "Screen ON • Unlocked",
+    screenLockedOn: "Screen ON • Locked",
+    screenLockedOff: "Screen OFF • Locked",
+    updaterTitle: "App Updates & Batch OTA Push",
+    updaterSub: "Push APK updates via GitHub Releases or direct URL",
+    updaterRepo: "GitHub Repo (owner/repo)",
+    updaterFetchGh: "🔄 Fetch GitHub",
+    updaterOpenGh: "↗ Upload Release",
+    updaterVerName: "Version Name",
+    updaterVerCode: "Version Code",
+    updaterApkUrl: "Direct .apk URL",
+    updaterNotes: "Release Notes (shown after update)",
+    updaterSave: "💾 Save Release",
+    updaterSelectDevices: "Select Devices",
+    updaterSelectAll: "Select All",
+    updaterSelectOutdated: "Outdated",
+    updaterAutoPrompt: "Auto-send install popup after download",
+    updaterBatchDl: "⬇ Push Download",
+    updaterBatchInst: "📲 Install Popup",
+    detScreenTitle: "Receiver Screen & Lock State",
+    detUpdTitle: "In-App OTA Update Control",
+    detInstalledVer: "Installed Version",
+    detTargetVer: "Target Release",
+    detAutoPrompt: "Auto-send install popup after download",
+    detDlBtn: "⬇ Download Update",
+    detInstBtn: "📲 Send Install Popup",
     paused: "Paused by Owner",
     flashlight: "Flashlight",
     lockScreen: "Lock Screen",
@@ -297,6 +354,9 @@ const state = {
   preRecordedItems: [],
   pairingCode: null,
   pairingTimerInterval: null,
+  appRelease: null,
+  updSelectedDeviceIds: new Set(),
+  unsubRelease: null,
   unsubDevices: null,
   unsubDetail: []
 };
@@ -341,6 +401,61 @@ function formatDateTime(ms) {
   const diffMin = Math.floor((Date.now() - n) / 60000);
   const rel = diffMin <= 0 ? (state.lang === "BN" ? "এইমাত্র" : "just now") : `${diffMin}m ago`;
   return `${d.toLocaleString()} (${rel})`;
+}
+
+function getHeartbeatMs(dev) {
+  if (!dev) return 0;
+  const hbSec = Number(dev.lastHeartbeatAt?.seconds || 0);
+  const upSec = Number(dev.updatedAt?.seconds || 0);
+  if (hbSec > 0) return hbSec * 1000;
+  if (upSec > 0) return upSec * 1000;
+  return 0;
+}
+
+function isDeviceOnline(dev) {
+  if (!dev || dev.online !== true) return false;
+  const hbMs = getHeartbeatMs(dev);
+  if (hbMs <= 0) return false;
+  return (Date.now() - hbMs) <= 70000;
+}
+
+function formatLastSeen(ms) {
+  const bn = state.lang === "BN";
+  if (!ms || ms <= 0) return bn ? "অজানা" : "Unknown";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (diffSec < 60) return bn ? `${diffSec} সেকেন্ড আগে` : `${diffSec}s ago`;
+  if (diffSec < 3600) return bn ? `${Math.floor(diffSec / 60)} মিনিট আগে` : `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return bn ? `${Math.floor(diffSec / 3600)} ঘণ্টা আগে` : `${Math.floor(diffSec / 3600)}h ago`;
+  return bn ? `${Math.floor(diffSec / 86400)} দিন আগে` : `${Math.floor(diffSec / 86400)}d ago`;
+}
+
+function getScreenLockDisplay(dev) {
+  const t = STRINGS[state.lang] || STRINGS.BN;
+  const screenOn = dev?.screenOn !== false;
+  const locked = !!dev?.deviceLocked;
+  if (!screenOn) return { text: `🌙 ${t.screenLockedOff}`, badgeClass: "" };
+  if (locked) return { text: `🔒 ${t.screenLockedOn}`, badgeClass: "badge-amber" };
+  return { text: `🔓 ${t.screenUnlockedOn}`, badgeClass: "badge-emerald" };
+}
+
+function getUpdateStateText(dev) {
+  const bn = state.lang === "BN";
+  switch (dev?.updateState) {
+    case "DOWNLOADING":
+      return bn ? `ডাউনলোড হচ্ছে (${dev.updateProgressPct || 0}%)` : `Downloading (${dev.updateProgressPct || 0}%)`;
+    case "DOWNLOADED":
+      return bn ? "ডাউনলোড সম্পন্ন — ইনস্টলের জন্য প্রস্তুত" : "Downloaded — Ready to Install";
+    case "INSTALL_PROMPT_SHOWN":
+      return bn ? "ইনস্টল পপআপ পাঠানো হয়েছে (ইউজারের ট্যাপের অপেক্ষায়)" : "Install Popup Sent (Awaiting User Tap)";
+    case "NEEDS_INSTALL_PERMISSION":
+      return bn ? "'Install unknown apps' অনুমতি দরকার" : "Needs Unknown Apps Permission";
+    case "UPDATED":
+      return bn ? `আপডেটেড (v${dev.appVersionName || "--"})` : `Updated (v${dev.appVersionName || "--"})`;
+    case "FAILED":
+      return bn ? "ব্যর্থ হয়েছে" : "Failed";
+    default:
+      return bn ? "প্রস্তুত" : "Idle";
+  }
 }
 
 function genId(prefix) {
@@ -518,8 +633,34 @@ function applyTranslations() {
   $("btn-clear-cmds").textContent = t.clearAllLogs;
   $("btn-clear-logs").textContent = t.clearAllLogs;
 
+  $("lbl-global-updater-title").textContent = t.updaterTitle;
+  $("lbl-global-updater-sub").textContent = t.updaterSub;
+  $("lbl-upd-repo").textContent = t.updaterRepo;
+  $("btn-upd-fetch-github").textContent = t.updaterFetchGh;
+  $("btn-upd-open-github").textContent = t.updaterOpenGh;
+  $("lbl-upd-ver-name").textContent = t.updaterVerName;
+  $("lbl-upd-ver-code").textContent = t.updaterVerCode;
+  $("lbl-upd-apk-url").textContent = t.updaterApkUrl;
+  $("lbl-upd-notes").textContent = t.updaterNotes;
+  $("btn-upd-save-release").textContent = t.updaterSave;
+  $("lbl-upd-select-devices").textContent = t.updaterSelectDevices;
+  $("btn-upd-select-all").textContent = t.updaterSelectAll;
+  $("btn-upd-select-outdated").textContent = t.updaterSelectOutdated;
+  $("lbl-upd-auto-prompt").textContent = t.updaterAutoPrompt;
+  $("btn-upd-batch-download").textContent = t.updaterBatchDl;
+  $("btn-upd-batch-install").textContent = t.updaterBatchInst;
+
+  $("lbl-det-screen-title").textContent = t.detScreenTitle;
+  $("lbl-det-upd-title").textContent = t.detUpdTitle;
+  $("lbl-det-installed-ver").textContent = t.detInstalledVer;
+  $("lbl-det-target-ver").textContent = t.detTargetVer;
+  $("lbl-det-auto-prompt").textContent = t.detAutoPrompt;
+  $("btn-det-download-update").textContent = t.detDlBtn;
+  $("btn-det-install-prompt").textContent = t.detInstBtn;
+
   checkLocalEnvironment();
   renderDevicesList();
+  renderGlobalUpdaterSection();
   renderSelectedDeviceDetails();
   renderDailyUsage();
   renderPreRecordedList();
@@ -571,18 +712,52 @@ function clearAllListeners() {
     try { state.unsubDevices(); } catch (_) {}
     state.unsubDevices = null;
   }
+  if (state.unsubRelease) {
+    try { state.unsubRelease(); } catch (_) {}
+    state.unsubRelease = null;
+  }
   clearDetailListeners();
+}
+
+function subscribeAppRelease(user) {
+  if (state.unsubRelease) {
+    try { state.unsubRelease(); } catch (_) {}
+    state.unsubRelease = null;
+  }
+  state.unsubRelease = onSnapshot(doc(db, "app_releases", user.uid), (snap) => {
+    state.appRelease = snap.exists() ? snap.data() : null;
+    if (state.appRelease) {
+      if (document.activeElement !== $("input-upd-repo") && state.appRelease.githubRepo) {
+        $("input-upd-repo").value = state.appRelease.githubRepo;
+      }
+      if (document.activeElement !== $("input-upd-ver-name") && state.appRelease.versionName) {
+        $("input-upd-ver-name").value = state.appRelease.versionName;
+      }
+      if (document.activeElement !== $("input-upd-ver-code") && state.appRelease.versionCode) {
+        $("input-upd-ver-code").value = String(state.appRelease.versionCode);
+      }
+      if (document.activeElement !== $("input-upd-apk-url") && state.appRelease.apkUrl) {
+        $("input-upd-apk-url").value = state.appRelease.apkUrl;
+      }
+      if (document.activeElement !== $("input-upd-notes") && state.appRelease.releaseNotes !== undefined) {
+        $("input-upd-notes").value = state.appRelease.releaseNotes;
+      }
+    }
+    renderGlobalUpdaterSection();
+    renderSelectedDeviceDetails();
+  });
 }
 
 function subscribeAdminDevices(user) {
   clearAllListeners();
+  subscribeAppRelease(user);
   const q = query(collection(db, "devices"), where("authorizedAdminUid", "==", user.uid));
   state.unsubDevices = onSnapshot(
     q,
     (snap) => {
       state.devices = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.online === true ? 1 : 0) - (a.online === true ? 1 : 0));
+        .sort((a, b) => (isDeviceOnline(b) ? 1 : 0) - (isDeviceOnline(a) ? 1 : 0));
 
       $("device-count-badge").textContent = String(state.devices.length);
 
@@ -592,6 +767,7 @@ function subscribeAdminDevices(user) {
         clearDetailListeners();
       }
       renderDevicesList();
+      renderGlobalUpdaterSection();
       renderSelectedDeviceDetails();
     },
     (err) => showToast(`Devices sync error: ${err.message}`)
@@ -727,11 +903,12 @@ function renderDevicesList() {
 
   for (const dev of state.devices) {
     const card = document.createElement("div");
+    const onlineNow = isDeviceOnline(dev);
     const missingTotal = (dev.missingPermissions?.length || 0) + (dev.stalePermissions?.length || 0);
     let glowClass = "";
     if (dev.lostModeActive) glowClass = "glow-coral";
     else if (missingTotal > 0) glowClass = "glow-amber";
-    else if (dev.online) glowClass = "glow-cyan";
+    else if (onlineNow) glowClass = "glow-cyan";
 
     card.className = `glass-card device-card ${glowClass} ${state.selectedDeviceId === dev.id ? "selected" : ""}`;
     card.onclick = () => selectDevice(dev.id);
@@ -743,8 +920,8 @@ function renderDevicesList() {
     titleWrap.className = "row-gap";
     const dot = document.createElement("span");
     dot.className = "dot-online";
-    dot.style.background = dev.online ? "var(--emerald)" : "var(--text-muted)";
-    dot.style.boxShadow = dev.online ? "0 0 10px var(--emerald)" : "none";
+    dot.style.background = onlineNow ? "var(--emerald)" : "var(--text-muted)";
+    dot.style.boxShadow = onlineNow ? "0 0 10px var(--emerald)" : "none";
 
     const nameBlock = document.createElement("div");
     const nameEl = document.createElement("div");
@@ -753,7 +930,11 @@ function renderDevicesList() {
     const metaEl = document.createElement("div");
     metaEl.className = "device-meta";
     metaEl.textContent = `${dev.deviceModel || "Android"} • ${dev.ownerEmail || ""}`;
-    nameBlock.append(nameEl, metaEl);
+    const seenEl = document.createElement("div");
+    seenEl.className = "device-meta mono";
+    seenEl.style.color = onlineNow ? "var(--emerald)" : "var(--text-muted)";
+    seenEl.textContent = `${onlineNow ? t.online : t.offline} • ${t.lastSeen} ${formatLastSeen(getHeartbeatMs(dev))}`;
+    nameBlock.append(nameEl, metaEl, seenEl);
     titleWrap.append(dot, nameBlock);
 
     const arrow = document.createElement("span");
@@ -771,11 +952,20 @@ function renderDevicesList() {
     spd.className = "pill-badge badge-cyan mono";
     spd.textContent = `↓ ${formatSpeed(dev.rxSpeedBps)}`;
 
+    const scrInfo = getScreenLockDisplay(dev);
+    const scrPill = document.createElement("span");
+    scrPill.className = `pill-badge ${scrInfo.badgeClass}`;
+    scrPill.textContent = scrInfo.text;
+
+    const verPill = document.createElement("span");
+    verPill.className = "pill-badge badge-cyan mono";
+    verPill.textContent = dev.appVersionName ? `v${dev.appVersionName}` : "Legacy";
+
     const health = document.createElement("span");
     health.className = `pill-badge ${missingTotal > 0 ? "badge-amber" : "badge-emerald"}`;
     health.textContent = missingTotal > 0 ? `⚠ ${missingTotal}` : `✓ ${t.healthy}`;
 
-    badges.append(bat, spd, health);
+    badges.append(bat, spd, scrPill, verPill, health);
     card.append(topRow, badges);
     container.appendChild(card);
   }
@@ -783,6 +973,74 @@ function renderDevicesList() {
 
 function getSelectedDevice() {
   return state.devices.find((d) => d.id === state.selectedDeviceId) || null;
+}
+
+function renderGlobalUpdaterSection() {
+  const rel = state.appRelease;
+  const summaryBadge = $("badge-release-summary");
+  if (summaryBadge) {
+    summaryBadge.textContent = rel?.versionName
+      ? `v${rel.versionName} (${rel.versionCode || "--"})`
+      : "No Release";
+  }
+  const ghLink = $("btn-upd-open-github");
+  if (ghLink) {
+    const norm = normalizeGithubRepo($("input-upd-repo")?.value || rel?.githubRepo || "");
+    ghLink.href = norm.includes("/") ? `https://github.com/${norm}/releases/new` : "https://github.com";
+  }
+
+  const list = $("upd-batch-devices-list");
+  if (!list) return;
+  list.innerHTML = "";
+  for (const dev of state.devices) {
+    const checked = state.updSelectedDeviceIds.has(dev.id);
+    const onlineNow = isDeviceOnline(dev);
+    const row = document.createElement("label");
+    row.className = `upd-device-row ${checked ? "checked" : ""}`;
+
+    const top = document.createElement("div");
+    top.className = "upd-device-row-top";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = checked;
+    cb.onchange = () => {
+      if (cb.checked) state.updSelectedDeviceIds.add(dev.id);
+      else state.updSelectedDeviceIds.delete(dev.id);
+      renderGlobalUpdaterSection();
+    };
+
+    const dot = document.createElement("span");
+    dot.className = "dot-online";
+    dot.style.width = "8px";
+    dot.style.height = "8px";
+    dot.style.background = onlineNow ? "var(--emerald)" : "var(--text-muted)";
+    dot.style.boxShadow = onlineNow ? "0 0 8px var(--emerald)" : "none";
+
+    const info = document.createElement("div");
+    info.style.flex = "1";
+    const nameEl = document.createElement("div");
+    nameEl.style.fontWeight = "600";
+    nameEl.style.fontSize = "0.88rem";
+    nameEl.textContent = `${dev.deviceName || "Android"} (${dev.appVersionName ? `v${dev.appVersionName}` : "Legacy"})`;
+    const subEl = document.createElement("div");
+    subEl.className = "device-meta";
+    subEl.textContent = getUpdateStateText(dev);
+    info.append(nameEl, subEl);
+
+    top.append(cb, dot, info);
+    row.appendChild(top);
+
+    if (dev.updateState === "DOWNLOADING") {
+      const track = document.createElement("div");
+      track.className = "progress-track";
+      const fill = document.createElement("div");
+      fill.className = "progress-fill";
+      fill.style.width = `${Math.max(0, Math.min(100, dev.updateProgressPct || 0))}%`;
+      track.appendChild(fill);
+      row.appendChild(track);
+    }
+    list.appendChild(row);
+  }
 }
 
 function renderSelectedDeviceDetails() {
@@ -798,14 +1056,16 @@ function renderSelectedDeviceDetails() {
   $("detail-empty-state").classList.add("hidden");
   $("detail-content").classList.remove("hidden");
 
+  const onlineNow = isDeviceOnline(dev);
   $("det-device-name").textContent = dev.deviceName || "Android Device";
   $("det-device-meta").textContent = `${dev.deviceModel || ""} • ${dev.androidVersion || ""} • ${dev.ownerEmail || ""}`;
+  $("det-last-seen").textContent = `${t.lastSeen} ${formatLastSeen(getHeartbeatMs(dev))}`;
 
   const badge = $("det-status-badge");
   if (dev.pausedByOwner) {
     badge.className = "pill-badge badge-amber";
     badge.textContent = t.paused;
-  } else if (dev.online) {
+  } else if (onlineNow) {
     badge.className = "pill-badge badge-emerald";
     badge.textContent = t.online;
   } else {
@@ -829,6 +1089,46 @@ function renderSelectedDeviceDetails() {
   $("det-pill-mobdata").textContent = `${t.mobileData}: ${mobOn ? "ON" : "OFF"}`;
   $("det-pill-bt").className = `pill-badge mono ${btOn ? "badge-cyan" : ""}`;
   $("det-pill-bt").textContent = `BT: ${btOn ? "ON" : "OFF"}`;
+
+  const scrInfo = getScreenLockDisplay(dev);
+  $("det-pill-screen").className = `pill-badge ${scrInfo.badgeClass}`;
+  $("det-pill-screen").textContent = scrInfo.text;
+  $("det-pill-version").className = "pill-badge badge-cyan mono";
+  $("det-pill-version").textContent = dev.appVersionName ? `v${dev.appVersionName} (${dev.appVersionCode || 0})` : "Legacy";
+
+  // App Update Tab (TAB 7)
+  $("val-det-upd-lastseen").textContent = `${t.lastSeen} ${formatLastSeen(getHeartbeatMs(dev))}`;
+  $("val-det-screen-badge").className = `pill-badge ${scrInfo.badgeClass}`;
+  $("val-det-screen-badge").textContent = scrInfo.text;
+  $("val-det-installed-ver").textContent = dev.appVersionName
+    ? `v${dev.appVersionName} (Build ${dev.appVersionCode || 0})`
+    : "Legacy (Pre-OTA)";
+  $("val-det-target-ver").textContent = state.appRelease?.apkUrl
+    ? `v${state.appRelease.versionName} (Build ${state.appRelease.versionCode})`
+    : "Not Configured";
+
+  const stBadge = $("val-det-upd-state");
+  stBadge.textContent = getUpdateStateText(dev);
+  stBadge.className = `pill-badge ${
+    dev.updateState === "FAILED" ? "badge-coral"
+      : dev.updateState === "NEEDS_INSTALL_PERMISSION" ? "badge-amber"
+      : (dev.updateState === "UPDATED" || dev.updateState === "DOWNLOADED" || dev.updateState === "INSTALL_PROMPT_SHOWN") ? "badge-emerald"
+      : "badge-cyan"
+  }`;
+
+  const pctUpd = Math.max(0, Math.min(100, Number(dev.updateProgressPct || 0)));
+  $("bar-det-upd-progress").style.width = `${pctUpd}%`;
+  $("val-det-upd-bytes").textContent = `${formatBytes(dev.updateDownloadedBytes)} / ${formatBytes(dev.updateTotalBytes)} (${pctUpd}%)`;
+  $("val-det-upd-speed").textContent = dev.updateState === "DOWNLOADING"
+    ? `${formatSpeed(dev.updateSpeedBps)} • ${dev.updateEtaSec || 0}s`
+    : `${pctUpd}%`;
+  const updErrEl = $("val-det-upd-error");
+  if (dev.updateError) {
+    updErrEl.classList.remove("hidden");
+    updErrEl.textContent = dev.updateError;
+  } else {
+    updErrEl.classList.add("hidden");
+  }
 
   $("act-wifi").classList.toggle("active-emerald", wifiOn);
   $("val-wifi").textContent = wifiOn ? t.statusOn : t.statusOff;
@@ -925,8 +1225,8 @@ function renderSelectedDeviceDetails() {
   }
 
   const locBadge = $("val-loc-online-badge");
-  locBadge.className = `pill-badge ${dev.online ? "badge-emerald" : "badge-amber"}`;
-  locBadge.textContent = dev.online ? t.online : t.offline;
+  locBadge.className = `pill-badge ${onlineNow ? "badge-emerald" : "badge-amber"}`;
+  locBadge.textContent = onlineNow ? t.online : t.offline;
   $("val-loc-coords").textContent = hasLoc ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : "Unavailable";
   $("val-loc-acc").textContent = dev.locationAccuracyM > 0 ? `±${Math.round(dev.locationAccuracyM)} m` : "--";
   $("val-loc-updated-at").textContent = formatDateTime(dev.locationUpdatedAtMs);
@@ -1477,6 +1777,163 @@ async function unlinkSelectedDevice() {
   }
 }
 
+// ---------------- GITHUB RELEASES & OTA ACTIONS ----------------
+function normalizeGithubRepo(input) {
+  const cleaned = String(input || "")
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, "")
+    .replace(/^\/+|\/+$/g, "");
+  const parts = cleaned.split("/").filter(Boolean);
+  return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : cleaned;
+}
+
+async function fetchLatestGithubReleaseFromWeb() {
+  const repo = normalizeGithubRepo($("input-upd-repo").value);
+  if (!repo.includes("/")) {
+    showToast(state.lang === "BN" ? "সঠিক GitHub রিপো লিখুন (owner/repo)" : "Enter repo as owner/repo");
+    return;
+  }
+  const btn = $("btn-upd-fetch-github");
+  btn.disabled = true;
+  try {
+    const resp = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+      headers: { Accept: "application/vnd.github+json" }
+    });
+    if (!resp.ok) throw new Error(`GitHub API HTTP ${resp.status}`);
+    const data = await resp.json();
+    const assets = Array.isArray(data.assets) ? data.assets : [];
+    const apkAsset = assets.find((a) => String(a.name || "").toLowerCase().endsWith(".apk"));
+    if (!apkAsset || !apkAsset.browser_download_url) {
+      throw new Error(state.lang === "BN" ? "সর্বশেষ রিলিজে কোনো .apk ফাইল নেই" : "No .apk asset attached in latest release");
+    }
+    const verName = String(data.tag_name || data.name || "").replace(/^v/i, "") || "2.2";
+    const codeMatch = `${data.tag_name || ""} ${data.name || ""}`.match(/(?:code|build|vcode)[=:\-_ ]*([0-9]{1,6})/i);
+    const parsedCode = codeMatch ? Number(codeMatch[1]) : (Number($("input-upd-ver-code").value) || 3);
+
+    $("input-upd-repo").value = repo;
+    $("input-upd-ver-name").value = verName;
+    $("input-upd-ver-code").value = String(parsedCode);
+    $("input-upd-apk-url").value = apkAsset.browser_download_url;
+    $("input-upd-notes").value = String(data.body || "").slice(0, 1000);
+    $("input-upd-apk-url").dataset.sizeBytes = String(apkAsset.size || 0);
+    renderGlobalUpdaterSection();
+    showToast(state.lang === "BN" ? `GitHub থেকে v${verName} পাওয়া গেছে!` : `Fetched v${verName} from GitHub!`);
+  } catch (err) {
+    showToast(err.message || "GitHub fetch failed");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function publishAppReleaseFromWeb() {
+  if (!state.user) return;
+  const apkUrl = ($("input-upd-apk-url").value || "").trim();
+  if (!apkUrl) {
+    showToast(state.lang === "BN" ? "APK ডাউনলোড লিংক দিন" : "Enter a valid APK URL");
+    return;
+  }
+  const versionCode = Math.max(1, Math.min(999999, Math.round(Number($("input-upd-ver-code").value) || 3)));
+  const versionName = ($("input-upd-ver-name").value || "2.2").trim().slice(0, 40);
+  const releaseNotes = ($("input-upd-notes").value || "").trim().slice(0, 1000);
+  const githubRepo = normalizeGithubRepo($("input-upd-repo").value).slice(0, 200);
+  const fileSizeBytes = Number($("input-upd-apk-url").dataset.sizeBytes || state.appRelease?.fileSizeBytes || 0) || 0;
+
+  const btn = $("btn-upd-save-release");
+  btn.disabled = true;
+  try {
+    const ref = doc(db, "app_releases", state.user.uid);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        adminUid: state.user.uid,
+        versionCode,
+        versionName,
+        apkUrl: apkUrl.slice(0, 500),
+        releaseNotes,
+        githubRepo,
+        fileSizeBytes,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    } else {
+      await updateDoc(ref, {
+        versionCode,
+        versionName,
+        apkUrl: apkUrl.slice(0, 500),
+        releaseNotes,
+        githubRepo,
+        fileSizeBytes,
+        updatedAt: serverTimestamp()
+      });
+    }
+    showToast(state.lang === "BN" ? `রিলিজ সেভ হয়েছে: v${versionName}` : `Release saved: v${versionName}`);
+  } catch (err) {
+    showToast(err.message || "Failed to save release");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function sendCommandToSpecificDevice(dev, type, { stream = "", intValue = 0, boolValue = false, textValue = "", xPct = 0.0, yPct = 0.0 } = {}) {
+  if (!dev || !state.user) return false;
+  const cmdId = genId("cmd");
+  await setDoc(doc(db, "devices", dev.id, "commands", cmdId), {
+    ownerUid: dev.ownerUid,
+    adminUid: state.user.uid,
+    adminEmail: (state.user.email || "admin@shieldsync.app").slice(0, 200),
+    type,
+    stream: String(stream).slice(0, 40),
+    intValue: Math.round(Number(intValue) || 0),
+    boolValue: Boolean(boolValue),
+    textValue: String(textValue).slice(0, 500),
+    xPct: Number(xPct) || 0.0,
+    yPct: Number(yPct) || 0.0,
+    status: "PENDING",
+    resultMessage: "",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  });
+  trimSubCollectionTo10(dev.id, "commands");
+  return true;
+}
+
+async function sendBatchOtaAction(targetDevices, actionType, autoPrompt) {
+  if (!targetDevices || targetDevices.length === 0) {
+    showToast(state.lang === "BN" ? "কমপক্ষে ১টি ডিভাইস সিলেক্ট করুন" : "Select at least 1 device");
+    return;
+  }
+  const apkUrl = ($("input-upd-apk-url").value || state.appRelease?.apkUrl || "").trim();
+  const versionCode = Math.max(1, Math.round(Number($("input-upd-ver-code").value || state.appRelease?.versionCode || 3)));
+  const versionName = ($("input-upd-ver-name").value || state.appRelease?.versionName || "2.2").trim();
+  const fileSizeBytes = Number($("input-upd-apk-url").dataset.sizeBytes || state.appRelease?.fileSizeBytes || 0) || 0;
+
+  if (actionType === "DOWNLOAD_APP_UPDATE" && !apkUrl) {
+    showToast(state.lang === "BN" ? "আগে APK লিংক সেভ করুন" : "Save an APK URL first");
+    return;
+  }
+
+  let sent = 0;
+  for (const dev of targetDevices) {
+    try {
+      await sendCommandToSpecificDevice(dev, actionType, {
+        stream: versionName,
+        intValue: versionCode,
+        boolValue: !!autoPrompt,
+        textValue: apkUrl,
+        xPct: fileSizeBytes
+      });
+      sent++;
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+  showToast(
+    state.lang === "BN"
+      ? `${sent} টি ডিভাইসে কমান্ড পাঠানো হয়েছে`
+      : `Sent ${actionType} to ${sent} device(s)`
+  );
+}
+
 // ---------------- EVENT WIRING ----------------
 function bindEvents() {
   $("toast-close").onclick = () => $("toast-banner").classList.add("hidden");
@@ -1679,7 +2136,55 @@ function bindEvents() {
   $("btn-unlink-device").onclick = unlinkSelectedDevice;
   $("btn-clear-cmds").onclick = () => clearAllSubCollection("commands");
   $("btn-clear-logs").onclick = () => clearAllSubCollection("audit_logs");
+
+  // Global & Per-Device OTA Updater
+  $("input-upd-repo").oninput = () => renderGlobalUpdaterSection();
+  $("btn-upd-fetch-github").onclick = fetchLatestGithubReleaseFromWeb;
+  $("btn-upd-save-release").onclick = publishAppReleaseFromWeb;
+  $("btn-upd-select-all").onclick = () => {
+    if (state.updSelectedDeviceIds.size === state.devices.length) {
+      state.updSelectedDeviceIds.clear();
+    } else {
+      state.devices.forEach((d) => state.updSelectedDeviceIds.add(d.id));
+    }
+    renderGlobalUpdaterSection();
+  };
+  $("btn-upd-select-outdated").onclick = () => {
+    const target = Number($("input-upd-ver-code").value || state.appRelease?.versionCode || 3);
+    state.updSelectedDeviceIds.clear();
+    state.devices.forEach((d) => {
+      if ((Number(d.appVersionCode) || 0) < target) {
+        state.updSelectedDeviceIds.add(d.id);
+      }
+    });
+    renderGlobalUpdaterSection();
+  };
+  $("btn-upd-batch-download").onclick = () => {
+    const targets = state.devices.filter((d) => state.updSelectedDeviceIds.has(d.id));
+    sendBatchOtaAction(targets, "DOWNLOAD_APP_UPDATE", !!$("chk-upd-auto-prompt").checked);
+  };
+  $("btn-upd-batch-install").onclick = () => {
+    const targets = state.devices.filter((d) => state.updSelectedDeviceIds.has(d.id));
+    sendBatchOtaAction(targets, "PROMPT_APP_UPDATE_INSTALL", true);
+  };
+  $("btn-det-download-update").onclick = () => {
+    const dev = getSelectedDevice();
+    if (dev) sendBatchOtaAction([dev], "DOWNLOAD_APP_UPDATE", !!$("chk-det-auto-prompt").checked);
+  };
+  $("btn-det-install-prompt").onclick = () => {
+    const dev = getSelectedDevice();
+    if (dev) sendBatchOtaAction([dev], "PROMPT_APP_UPDATE_INSTALL", true);
+  };
 }
+
+// Live 10-second heartbeat staleness ticker + Last Seen refresher
+setInterval(() => {
+  if (state.user && state.devices.length > 0) {
+    renderDevicesList();
+    renderGlobalUpdaterSection();
+    renderSelectedDeviceDetails();
+  }
+}, 10000);
 
 // Live 1-second timer for Pre-Recorded countdowns & auto-delete cleanup
 setInterval(() => {
