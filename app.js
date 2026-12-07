@@ -15,6 +15,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   setDoc,
   updateDoc,
   deleteDoc,
@@ -126,6 +127,9 @@ const STRINGS = {
     bluetooth: "ব্লুটুথ",
     statusOn: "চালু (ON)",
     statusOff: "বন্ধ (OFF)",
+    statusPendingOn: "পেন্ডিং অন...",
+    statusPendingOff: "পেন্ডিং অফ...",
+    statusChecking: "চেক হচ্ছে...",
     connectivityOsNote: "নোট: Android 10+/13+ নিরাপত্তার কারণে ব্যাকগ্রাউন্ড সাইলেন্ট টগল ব্লক থাকলে রিসিভার ফোনে ইন্টারনেট/ব্লুটুথ প্যানেল ওপেন ও নোটিফিকেশন পাঠানো হবে।",
     volMedia: "মিডিয়া ভলিউম",
     volRing: "রিংটোন ভলিউম",
@@ -286,6 +290,9 @@ const STRINGS = {
     bluetooth: "Bluetooth",
     statusOn: "ON",
     statusOff: "OFF",
+    statusPendingOn: "Pending ON...",
+    statusPendingOff: "Pending OFF...",
+    statusChecking: "Checking...",
     connectivityOsNote: "Note: Where Android 10+/13+ restricts silent background radio toggles, ShieldSync opens/notifies the OS Internet or Bluetooth panel on the Receiver.",
     volMedia: "Media Volume",
     volRing: "Ring Volume",
@@ -384,6 +391,9 @@ const state = {
   dailyUsageList: [],
   selectedDateKey: null,
   preRecordedItems: [],
+  recentCommands: [],
+  pendingFlashlightMap: new Map(),
+  flashlightOverrideMap: new Map(),
   pairingCode: null,
   pairingTimerInterval: null,
   appRelease: null,
@@ -791,6 +801,8 @@ function clearAllListeners() {
     try { state.unsubReleaseHistory(); } catch (_) {}
     state.unsubReleaseHistory = null;
   }
+  clearAllPendingFlashlights();
+  state.recentCommands = [];
   clearDetailListeners();
 }
 
@@ -853,6 +865,7 @@ function subscribeAdminDevices(user) {
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (isDeviceOnline(b) ? 1 : 0) - (isDeviceOnline(a) ? 1 : 0));
 
+      reconcileFlashlightConfirmation();
       $("device-count-badge").textContent = String(state.devices.length);
 
       if (state.selectedDeviceId && !state.devices.some((d) => d.id === state.selectedDeviceId)) {
@@ -873,6 +886,7 @@ function selectDevice(deviceId) {
   state.dailyUsageList = [];
   state.selectedDateKey = null;
   state.preRecordedItems = [];
+  state.recentCommands = [];
   if (deviceId) {
     localStorage.setItem("shieldsync_web_selected_dev", deviceId);
     document.querySelector(".workspace-grid").classList.add("mobile-detail-open");
@@ -970,7 +984,10 @@ function subscribeSelectedDeviceStreams(deviceId) {
       const sorted = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
+      state.recentCommands = sorted;
+      reconcileFlashlightConfirmation();
       renderRecentCommands(sorted.slice(0, 10));
+      renderSelectedDeviceDetails();
     }
   );
 
@@ -1392,8 +1409,20 @@ function renderSelectedDeviceDetails() {
     badge.textContent = t.offline;
   }
 
-  $("act-flashlight").classList.toggle("active", !!dev.flashlightOn);
-  $("val-flashlight").textContent = dev.flashlightOn ? "ON" : "OFF";
+  const flashUi = getEffectiveFlashlightUi(dev);
+  const flashBtn = $("act-flashlight");
+  flashBtn.classList.toggle("active", !flashUi.pending && !flashUi.checking && flashUi.on);
+  flashBtn.classList.toggle("pending-on", flashUi.pending && flashUi.pendingTarget === true);
+  flashBtn.classList.toggle("pending-off", flashUi.pending && flashUi.pendingTarget === false);
+  flashBtn.classList.toggle("checking", flashUi.checking);
+  flashBtn.disabled = flashUi.checking || flashUi.pending;
+  if (flashUi.checking) {
+    $("val-flashlight").textContent = t.statusChecking;
+  } else if (flashUi.pending) {
+    $("val-flashlight").textContent = flashUi.pendingTarget ? t.statusPendingOn : t.statusPendingOff;
+  } else {
+    $("val-flashlight").textContent = flashUi.on ? t.statusOn : t.statusOff;
+  }
   $("act-siren").classList.toggle("active-danger", !!dev.sirenActive);
   $("val-siren").textContent = dev.sirenActive ? "ACTIVE" : "OFF";
 
@@ -2067,6 +2096,8 @@ async function clearAllAndStopCommands() {
       commandsFrozen: true,
       updatedAt: serverTimestamp()
     });
+    clearPendingFlashlight(dev.id);
+    renderSelectedDeviceDetails();
     showToast(
       state.lang === "BN"
         ? "🛑 সব কমান্ড মুছে ফেলা হয়েছে এবং নতুন কমান্ড বন্ধ করা হয়েছে"
@@ -2105,14 +2136,212 @@ async function resumeCommands() {
   }
 }
 
-async function sendCommand(type, { stream = "", intValue = 0, boolValue = false, textValue = "", xPct = 0.0, yPct = 0.0 } = {}) {
+function clearPendingFlashlight(deviceId) {
+  const entry = state.pendingFlashlightMap.get(deviceId);
+  if (entry) {
+    if (entry.timeoutId) clearTimeout(entry.timeoutId);
+    if (entry.cleanupTimerId) clearTimeout(entry.cleanupTimerId);
+    state.pendingFlashlightMap.delete(deviceId);
+  }
+}
+
+function clearAllPendingFlashlights() {
+  for (const deviceId of Array.from(state.pendingFlashlightMap.keys())) {
+    clearPendingFlashlight(deviceId);
+  }
+  state.flashlightOverrideMap.clear();
+}
+
+function getEffectiveFlashlightUi(dev) {
+  if (!dev) return { on: false, pending: false, pendingTarget: null, checking: false };
+  const overrideEntry = state.flashlightOverrideMap.get(dev.id);
+  const effectiveOn = overrideEntry && (Date.now() - overrideEntry.setAtMs < 8000)
+    ? Boolean(overrideEntry.value)
+    : Boolean(dev.flashlightOn);
+
+  const pending = state.pendingFlashlightMap.get(dev.id);
+  if (pending) {
+    if (pending.checking) {
+      return { on: effectiveOn, pending: false, pendingTarget: null, checking: true };
+    }
+    return { on: effectiveOn, pending: true, pendingTarget: Boolean(pending.target), checking: false };
+  }
+
+  if (state.selectedDeviceId === dev.id) {
+    const queuedFlashCmd = state.recentCommands.find(
+      (c) => c.type === "TOGGLE_FLASHLIGHT" && (c.status || "PENDING") === "PENDING"
+    );
+    if (queuedFlashCmd) {
+      return {
+        on: effectiveOn,
+        pending: true,
+        pendingTarget: Boolean(queuedFlashCmd.boolValue),
+        checking: false
+      };
+    }
+  }
+  return { on: effectiveOn, pending: false, pendingTarget: null, checking: false };
+}
+
+function reconcileFlashlightConfirmation() {
+  const now = Date.now();
+  for (const [devId, ov] of Array.from(state.flashlightOverrideMap.entries())) {
+    const dev = state.devices.find((d) => d.id === devId);
+    if (!dev || Boolean(dev.flashlightOn) === Boolean(ov.value) || now - ov.setAtMs > 8000) {
+      state.flashlightOverrideMap.delete(devId);
+    }
+  }
+
+  for (const [devId, pending] of Array.from(state.pendingFlashlightMap.entries())) {
+    const dev = state.devices.find((d) => d.id === devId);
+    if (!dev) {
+      clearPendingFlashlight(devId);
+      continue;
+    }
+    if (pending.checking) continue;
+
+    if (Boolean(dev.flashlightOn) === Boolean(pending.target)) {
+      clearPendingFlashlight(devId);
+      state.flashlightOverrideMap.delete(devId);
+      showToast(
+        state.lang === "BN"
+          ? (pending.target ? "🔦 ফ্ল্যাশলাইট চালু হয়েছে (ON)" : "🔦 ফ্ল্যাশলাইট বন্ধ হয়েছে (OFF)")
+          : (pending.target ? "🔦 Flashlight confirmed ON" : "🔦 Flashlight confirmed OFF")
+      );
+      continue;
+    }
+
+    if (pending.cmdId && state.selectedDeviceId === devId) {
+      const cmdStillQueued = state.recentCommands.some(
+        (c) => c.id === pending.cmdId && (c.status || "PENDING") === "PENDING"
+      );
+      if (cmdStillQueued) {
+        pending.cmdObservedPending = true;
+        if (pending.cleanupTimerId) {
+          clearTimeout(pending.cleanupTimerId);
+          pending.cleanupTimerId = null;
+        }
+      } else if (pending.cmdObservedPending && !pending.cleanupTimerId) {
+        pending.cleanupTimerId = setTimeout(() => {
+          const cur = state.pendingFlashlightMap.get(devId);
+          if (cur && cur.cmdId === pending.cmdId) {
+            clearPendingFlashlight(devId);
+            renderSelectedDeviceDetails();
+          }
+        }, 2500);
+      }
+    }
+  }
+}
+
+async function handleFlashlightToggleClick() {
   const dev = getSelectedDevice();
   if (!dev || !state.user) return;
   if (dev.commandsFrozen) {
     notifyCommandsFrozen();
     return;
   }
+
+  const currentUi = getEffectiveFlashlightUi(dev);
+  if (currentUi.checking || currentUi.pending) return;
+
+  const prevUiOn = currentUi.on;
+  const bn = state.lang === "BN";
+
+  clearPendingFlashlight(dev.id);
+  state.pendingFlashlightMap.set(dev.id, {
+    checking: true,
+    target: null,
+    cmdId: null,
+    cmdObservedPending: false,
+    startedAtMs: Date.now(),
+    timeoutId: null,
+    cleanupTimerId: null
+  });
+  renderSelectedDeviceDetails();
+
+  let serverOn = Boolean(dev.flashlightOn);
+  try {
+    let snap;
+    try {
+      snap = await getDocFromServer(doc(db, "devices", dev.id));
+    } catch (_) {
+      snap = await getDoc(doc(db, "devices", dev.id));
+    }
+    if (snap.exists()) {
+      serverOn = Boolean(snap.data().flashlightOn);
+    }
+  } catch (err) {
+    clearPendingFlashlight(dev.id);
+    renderSelectedDeviceDetails();
+    showToast(formatFirestoreError(err));
+    return;
+  }
+
+  const curPending = state.pendingFlashlightMap.get(dev.id);
+  if (!curPending || !curPending.checking) return;
+
+  if (serverOn !== prevUiOn) {
+    clearPendingFlashlight(dev.id);
+    dev.flashlightOn = serverOn;
+    state.flashlightOverrideMap.set(dev.id, { value: serverOn, setAtMs: Date.now() });
+    renderSelectedDeviceDetails();
+    showToast(
+      bn
+        ? `🔦 ফোনের আসল অবস্থা আপডেট করা হয়েছে: ${serverOn ? "চালু (ON)" : "বন্ধ (OFF)"}`
+        : `🔦 Synced real phone flashlight state: ${serverOn ? "ON" : "OFF"}`
+    );
+    return;
+  }
+
+  const targetOn = !serverOn;
   const cmdId = genId("cmd");
+  const timeoutId = setTimeout(() => {
+    const active = state.pendingFlashlightMap.get(dev.id);
+    if (active && active.cmdId === cmdId) {
+      clearPendingFlashlight(dev.id);
+      renderSelectedDeviceDetails();
+      showToast(
+        bn
+          ? "⏳ ফোনের ফ্ল্যাশলাইট রেসপন্স পাওয়া যায়নি (অফলাইন হতে পারে)"
+          : "⏳ No flashlight confirmation from device yet"
+      );
+    }
+  }, 20000);
+
+  state.pendingFlashlightMap.set(dev.id, {
+    checking: false,
+    target: targetOn,
+    cmdId,
+    cmdObservedPending: false,
+    startedAtMs: Date.now(),
+    timeoutId,
+    cleanupTimerId: null
+  });
+  renderSelectedDeviceDetails();
+
+  const ok = await sendCommand("TOGGLE_FLASHLIGHT", {
+    boolValue: targetOn,
+    customCmdId: cmdId,
+    silentToast: true
+  });
+  if (!ok) {
+    clearPendingFlashlight(dev.id);
+    renderSelectedDeviceDetails();
+  }
+}
+
+async function sendCommand(
+  type,
+  { stream = "", intValue = 0, boolValue = false, textValue = "", xPct = 0.0, yPct = 0.0, customCmdId = null, silentToast = false } = {}
+) {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return false;
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return false;
+  }
+  const cmdId = customCmdId || genId("cmd");
   try {
     await setDoc(doc(db, "devices", dev.id, "commands", cmdId), {
       ownerUid: dev.ownerUid,
@@ -2130,9 +2359,13 @@ async function sendCommand(type, { stream = "", intValue = 0, boolValue = false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
-    showToast(state.lang === "BN" ? `কমান্ড পাঠানো হয়েছে: ${type}` : `Sent: ${type}`);
+    if (!silentToast) {
+      showToast(state.lang === "BN" ? `কমান্ড পাঠানো হয়েছে: ${type}` : `Sent: ${type}`);
+    }
+    return true;
   } catch (err) {
     showToast(formatFirestoreError(err));
+    return false;
   }
 }
 
@@ -2878,10 +3111,7 @@ function bindEvents() {
   });
 
   // Controls
-  $("act-flashlight").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev) sendCommand("TOGGLE_FLASHLIGHT", { boolValue: !dev.flashlightOn });
-  };
+  $("act-flashlight").onclick = handleFlashlightToggleClick;
   $("act-lock").onclick = () => sendCommand("LOCK_SCREEN", { boolValue: true });
   $("act-siren").onclick = () => {
     const dev = getSelectedDevice();
