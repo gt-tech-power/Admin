@@ -1204,3 +1204,123 @@ input[type="range"] {
   border-color: rgba(52, 211, 153, 0.55);
   background: rgba(52, 211, 153, 0.1);
 }
+
+/* Three-Bar Menu Button & Slide-Over Updater Drawer */
+.hamburger-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border-strong);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+}
+
+.hamburger-btn:hover {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.hamburger-btn:active {
+  transform: scale(0.96);
+}
+
+.hamburger-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--emerald);
+  box-shadow: 0 0 8px var(--emerald);
+}
+
+.drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.drawer-overlay.hidden {
+  display: none;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 18, 0.68);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: drawerFadeIn 0.2s ease forwards;
+}
+
+.updater-drawer {
+  position: relative;
+  z-index: 91;
+  width: min(440px, 92vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0 24px 24px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(165deg, rgba(11, 24, 52, 0.96), rgba(6, 14, 34, 0.98));
+  border-left: none;
+  box-shadow: 16px 0 48px rgba(0, 0, 0, 0.6);
+  animation: drawerSlideIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.drawer-header {
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--glass-border);
+  flex-shrink: 0;
+}
+
+.drawer-close-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+
+.drawer-close-btn:hover {
+  background: rgba(251, 113, 133, 0.22);
+  border-color: rgba(251, 113, 133, 0.5);
+  color: var(--coral);
+}
+
+.drawer-scroll-body {
+  padding: 16px 18px 28px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+@keyframes drawerSlideIn {
+  from { transform: translateX(-100%); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes drawerFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+

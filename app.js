@@ -28,12 +28,12 @@ import {
 
 // Same live Firebase project & named Firestore database as the ShieldSync Android app
 const firebaseConfig = {
-  apiKey: "AIzaSyDdpF5AlUz9tW8ftbySJwkKwQ17GLxaeZI",
-  authDomain: "gen-lang-client-0299978172.firebaseapp.com",
-  projectId: "gen-lang-client-0299978172",
-  storageBucket: "gen-lang-client-0299978172.firebasestorage.app",
-  messagingSenderId: "602590413575",
-  appId: "1:602590413575:android:577c6da2dc2ec236313ba2"
+  apiKey: "AIzaSyAcDZNCMMWXio5hnHGqCASzO5CnLyll4sI",
+  authDomain: "atr-main.firebaseapp.com",
+  projectId: "atr-main",
+  storageBucket: "atr-main.firebasestorage.app",
+  messagingSenderId: "576466394671",
+  appId: "1:576466394671:android:096e912274f6d5573c30da"
 };
 
 const DATABASE_ID = "ai-studio-android-shieldsy-2fb6aa4d-0326-4e6e-a000-a610993e91ac";
@@ -395,7 +395,8 @@ const state = {
   unsubRelease: null,
   unsubReleaseHistory: null,
   unsubDevices: null,
-  unsubDetail: []
+  unsubDetail: [],
+  quotaCooldownUntilMs: 0
 };
 
 // ---------------- HELPERS ----------------
@@ -449,6 +450,10 @@ function getHeartbeatMs(dev) {
   return 0;
 }
 
+function isInQuotaCooldown() {
+  return Date.now() < (state.quotaCooldownUntilMs || 0);
+}
+
 function formatFirestoreError(err) {
   const code = String(err?.code || "").toLowerCase();
   const msg = String(err?.message || err || "");
@@ -457,6 +462,7 @@ function formatFirestoreError(err) {
     msg.toLowerCase().includes("quota") ||
     msg.toLowerCase().includes("resource_exhausted")
   ) {
+    state.quotaCooldownUntilMs = Math.max(state.quotaCooldownUntilMs || 0, Date.now() + 120000);
     return state.lang === "BN"
       ? "⚠️ আজকের Firebase ফ্রি কোটা শেষ হয়েছে। কোটা রিসেট না হওয়া পর্যন্ত নতুন কমান্ড বা সিঙ্ক হবে না।"
       : "⚠️ Daily Firebase free quota exceeded. Writes will resume after daily reset.";
@@ -468,7 +474,7 @@ function isDeviceOnline(dev) {
   if (!dev || dev.online !== true) return false;
   const hbMs = getHeartbeatMs(dev);
   if (hbMs <= 0) return false;
-  return (Date.now() - hbMs) <= 420000;
+  return (Date.now() - hbMs) <= 720000;
 }
 
 function formatLastSeen(ms) {
@@ -917,7 +923,9 @@ function subscribeSelectedDeviceStreams(deviceId) {
         .map((d) => ({ id: d.id, ...d.data() }))
         .filter((it) => {
           if (it.expiresAtMs && it.expiresAtMs <= now) {
-            deleteDoc(doc(db, "devices", deviceId, "pre_recorded", it.id)).catch(() => {});
+            if (!isInQuotaCooldown()) {
+              deleteDoc(doc(db, "devices", deviceId, "pre_recorded", it.id)).catch((e) => formatFirestoreError(e));
+            }
             return false;
           }
           return true;
@@ -948,7 +956,7 @@ function subscribeSelectedDeviceStreams(deviceId) {
       const sorted = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
-      if (sorted.length > 15) {
+      if (sorted.length > 15 && !isInQuotaCooldown()) {
         trimSubCollectionTo10(deviceId, "audit_logs");
       }
       renderAuditLogs(sorted.slice(0, 10));
@@ -1153,6 +1161,10 @@ function renderGlobalUpdaterSection() {
     summaryBadge.textContent = rel?.versionName
       ? `Latest: v${rel.versionName} (${rel.versionCode || "--"})`
       : "No Release";
+  }
+  const updaterDot = $("dot-updater-badge");
+  if (updaterDot) {
+    updaterDot.classList.toggle("hidden", !rel?.versionName);
   }
 
   const latestCard = $("upd-latest-card");
@@ -1517,7 +1529,7 @@ function renderSelectedDeviceDetails() {
     $("val-stream-quality").textContent = `${q}%`;
   }
   if (document.activeElement !== $("slider-stream-fps")) {
-    const f = dev.streamFps ?? 1.5;
+    const f = dev.streamFps ?? 1.0;
     $("slider-stream-fps").value = f;
     $("val-stream-fps").textContent = `${Number(f).toFixed(1)} fps`;
   }
@@ -1969,7 +1981,7 @@ const trimInFlight = new Set();
 const trimLastMs = new Map();
 
 async function trimSubCollectionTo10(deviceId, subCol, force = false) {
-  if (!state.user || !deviceId) return;
+  if (!state.user || !deviceId || isInQuotaCooldown()) return;
   const key = `${deviceId}:${subCol}`;
   const now = Date.now();
   if (!force && now - (trimLastMs.get(key) || 0) < 120000) return;
@@ -3041,6 +3053,28 @@ function bindEvents() {
   $("btn-clear-cmds").onclick = () => clearAllSubCollection("commands");
   $("btn-clear-logs").onclick = () => clearAllSubCollection("audit_logs");
 
+  // Slide-over Updater Drawer (Three-Bar Menu)
+  const openUpdaterDrawer = () => {
+    const overlay = $("updater-drawer-overlay");
+    if (!overlay) return;
+    overlay.classList.remove("hidden");
+    overlay.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  };
+  const closeUpdaterDrawer = () => {
+    const overlay = $("updater-drawer-overlay");
+    if (!overlay) return;
+    overlay.classList.add("hidden");
+    overlay.setAttribute("aria-hidden", "true");
+    document.body.style.overflow = "";
+  };
+  if ($("btn-open-updater-drawer")) $("btn-open-updater-drawer").onclick = openUpdaterDrawer;
+  if ($("btn-close-updater-drawer")) $("btn-close-updater-drawer").onclick = closeUpdaterDrawer;
+  if ($("updater-drawer-backdrop")) $("updater-drawer-backdrop").onclick = closeUpdaterDrawer;
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeUpdaterDrawer();
+  });
+
   // Global & Per-Device OTA Updater
   $("btn-upd-pick-apk").onclick = () => $("input-upd-apk-file").click();
   $("input-upd-apk-file").onchange = (e) => {
@@ -3130,7 +3164,9 @@ setInterval(() => {
     let changed = false;
     state.preRecordedItems = state.preRecordedItems.filter((it) => {
       if (it.expiresAtMs && it.expiresAtMs <= now) {
-        deleteDoc(doc(db, "devices", state.selectedDeviceId, "pre_recorded", it.id)).catch(() => {});
+        if (!isInQuotaCooldown()) {
+          deleteDoc(doc(db, "devices", state.selectedDeviceId, "pre_recorded", it.id)).catch((e) => formatFirestoreError(e));
+        }
         changed = true;
         return false;
       }

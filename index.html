@@ -82,6 +82,14 @@
   <div id="admin-view" class="app-shell hidden">
     <header class="glass-card top-navbar">
       <div class="navbar-left">
+        <button id="btn-open-updater-drawer" class="hamburger-btn" type="button" aria-label="App Updates & Release Menu" title="App Updates & Releases">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="6.5" x2="20" y2="6.5" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17.5" x2="20" y2="17.5" />
+          </svg>
+          <span id="dot-updater-badge" class="hamburger-dot hidden"></span>
+        </button>
         <div class="mini-shield">S</div>
         <div>
           <div id="nav-admin-title" class="nav-title"></div>
@@ -128,140 +136,6 @@
             </div>
           </div>
         </section>
-
-        <details id="global-updater-accordion" class="glass-card glow-blue upd-accordion" open>
-          <summary class="upd-summary row-between wrap-gap">
-            <div>
-              <h2 id="lbl-global-updater-title" class="card-title"></h2>
-              <div id="lbl-global-updater-sub" class="card-desc"></div>
-            </div>
-            <span id="badge-release-summary" class="pill-badge badge-cyan mono">No Release</span>
-          </summary>
-
-          <div class="stack-gap upd-body">
-            <!-- Current Latest / Active Release Highlight Card -->
-            <div id="upd-latest-card" class="upd-latest-card hidden">
-              <div class="row-between wrap-gap">
-                <span class="pill-badge badge-emerald" id="lbl-upd-latest-badge">🌟 সর্বশেষ ভার্সন</span>
-                <span id="val-upd-latest-size" class="device-meta mono"></span>
-              </div>
-              <div id="val-upd-latest-title" class="upd-latest-title mono"></div>
-              <div id="val-upd-latest-notes" class="device-meta"></div>
-            </div>
-
-            <!-- 1-Click APK File Picker -->
-            <input id="input-upd-apk-file" type="file" accept=".apk,application/vnd.android.package-archive" class="hidden" />
-            <button id="btn-upd-pick-apk" class="btn btn-primary btn-full" type="button"></button>
-
-            <!-- Staging Box (Visible after APK selected or when manual link drawer used) -->
-            <div id="upd-staging-box" class="upd-staging-box stack-gap hidden">
-              <div id="upd-picked-file-info" class="upd-file-pill hidden">
-                <div class="row-between wrap-gap">
-                  <strong id="val-upd-picked-name" class="mono" style="font-size:0.84rem; word-break:break-all;"></strong>
-                  <button id="btn-upd-clear-picked" class="btn-mini" type="button">✕</button>
-                </div>
-                <div id="val-upd-picked-meta" class="device-meta mono accent-cyan"></div>
-              </div>
-
-              <div id="upd-prev-guard-box" class="perm-alert amber hidden"></div>
-
-              <div id="upd-ver-suggestions" class="ver-chips-row hidden"></div>
-
-              <div class="two-col-grid">
-                <div class="stack-xs">
-                  <label for="input-upd-ver-name" class="stat-label" id="lbl-upd-ver-name"></label>
-                  <input id="input-upd-ver-name" class="glass-input mono" type="text" placeholder="2.5" />
-                </div>
-                <div class="stack-xs">
-                  <label for="input-upd-ver-code" class="stat-label" id="lbl-upd-ver-code"></label>
-                  <input id="input-upd-ver-code" class="glass-input mono" type="number" min="1" placeholder="6" />
-                </div>
-              </div>
-
-              <div id="upd-ver-error-box" class="perm-alert coral hidden"></div>
-
-              <div class="stack-xs">
-                <label for="input-upd-notes" class="stat-label" id="lbl-upd-notes"></label>
-                <textarea id="input-upd-notes" rows="2" class="glass-input" placeholder="নতুন কী কী আপডেট হয়েছে লিখুন..."></textarea>
-              </div>
-
-              <div id="upd-upload-progress-box" class="stack-xs hidden">
-                <div class="row-between">
-                  <span id="val-upd-upload-status" class="device-meta accent-cyan">Uploading...</span>
-                  <span id="val-upd-upload-pct" class="mono accent-emerald">0%</span>
-                </div>
-                <div class="progress-track">
-                  <div id="bar-upd-upload-progress" class="progress-fill bg-emerald" style="width: 0%;"></div>
-                </div>
-              </div>
-
-              <button id="btn-upd-save-release" class="btn btn-emerald btn-full" type="button"></button>
-            </div>
-
-            <!-- 1-Time Upload Server Setup (GitHub Token in browser localStorage) -->
-            <details id="upd-github-setup-accordion" class="local-help-accordion">
-              <summary class="row-between wrap-gap">
-                <span id="lbl-upd-gh-setup-title" style="font-size:0.84rem; font-weight:700;">🔑 অটো-আপলোড সেটআপ (১-বার)</span>
-                <span id="badge-upd-gh-status" class="pill-badge badge-amber" style="font-size:0.72rem; padding:3px 8px;">Setup</span>
-              </summary>
-              <div class="stack-xs" style="margin-top:10px;">
-                <label for="input-upd-repo" class="stat-label" id="lbl-upd-repo"></label>
-                <input id="input-upd-repo" class="glass-input mono" type="text" placeholder="gt-tech-power/gt-tech-power.github.io" />
-
-                <label for="input-upd-gh-token" class="stat-label" id="lbl-upd-gh-token"></label>
-                <input id="input-upd-gh-token" class="glass-input mono" type="password" placeholder="github_pat_... বা ghp_..." autocomplete="off" />
-
-                <div class="row-gap wrap-gap" style="margin-top:4px;">
-                  <button id="btn-upd-save-gh-token" class="btn btn-primary flex-1" type="button"></button>
-                  <a id="btn-upd-create-token" class="btn btn-outline flex-1" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer"></a>
-                </div>
-                <div id="lbl-upd-gh-hint" class="device-meta"></div>
-              </div>
-            </details>
-
-            <!-- Advanced / Manual URL Fallback -->
-            <details id="upd-manual-link-accordion" class="local-help-accordion">
-              <summary id="lbl-upd-manual-summary" style="font-size:0.82rem;">অ্যাডভান্সড: ডাইরেক্ট লিংক বা GitHub Release আনুন</summary>
-              <div class="stack-xs" style="margin-top:10px;">
-                <div class="row-gap wrap-gap">
-                  <button id="btn-upd-fetch-github" class="btn btn-outline flex-1" type="button"></button>
-                  <a id="btn-upd-open-github" class="btn btn-outline flex-1" href="https://github.com" target="_blank" rel="noopener noreferrer"></a>
-                </div>
-                <label for="input-upd-apk-url" class="stat-label" id="lbl-upd-apk-url"></label>
-                <input id="input-upd-apk-url" class="glass-input mono" type="url" placeholder="https://raw.githubusercontent.com/.../releases/app-debug.apk" />
-              </div>
-            </details>
-
-            <!-- Uploaded Versions History (Keep or Delete old builds) -->
-            <div class="stack-xs">
-              <div class="row-between wrap-gap">
-                <strong id="lbl-upd-history-title" class="stat-label"></strong>
-                <span id="badge-upd-history-count" class="pill-badge mono" style="padding:2px 8px; font-size:0.72rem;">0</span>
-              </div>
-              <div id="upd-versions-history-list" class="stack-xs"></div>
-            </div>
-
-            <!-- Target Devices Selection & Install Push -->
-            <div class="row-between wrap-gap">
-              <strong id="lbl-upd-select-devices" class="stat-label"></strong>
-              <div class="row-gap">
-                <button id="btn-upd-select-all" class="btn-mini" type="button"></button>
-                <button id="btn-upd-select-outdated" class="btn-mini" type="button"></button>
-              </div>
-            </div>
-            <div id="upd-batch-devices-list" class="stack-xs"></div>
-
-            <label class="row-between wrap-gap" style="cursor:pointer;">
-              <span id="lbl-upd-auto-prompt" class="card-desc"></span>
-              <input id="chk-upd-auto-prompt" type="checkbox" checked />
-            </label>
-
-            <div class="two-col-grid">
-              <button id="btn-upd-batch-download" class="btn btn-primary" type="button"></button>
-              <button id="btn-upd-batch-install" class="btn btn-outline" type="button"></button>
-            </div>
-          </div>
-        </details>
 
         <section class="devices-section">
           <div class="row-between section-header">
@@ -493,7 +367,7 @@
               </div>
               <div class="profiles-row">
                 <button class="profile-btn" data-profile="DATA_SAVER" data-q="20" data-fps="0.8" data-kbps="100" type="button">DATA SAVER</button>
-                <button class="profile-btn active" data-profile="SMOOTH" data-q="35" data-fps="1.5" data-kbps="250" type="button">SMOOTH</button>
+                <button class="profile-btn active" data-profile="SMOOTH" data-q="35" data-fps="1.0" data-kbps="250" type="button">SMOOTH</button>
                 <button class="profile-btn" data-profile="BALANCED" data-q="55" data-fps="2.5" data-kbps="700" type="button">BALANCED</button>
                 <button class="profile-btn" data-profile="HIGH" data-q="80" data-fps="4.0" data-kbps="1800" type="button">HIGH</button>
               </div>
@@ -507,9 +381,9 @@
               <div class="slider-group">
                 <div class="row-between">
                   <label for="slider-stream-fps">Target FPS</label>
-                  <span id="val-stream-fps" class="mono accent-blue">1.5 fps</span>
+                  <span id="val-stream-fps" class="mono accent-blue">1.0 fps</span>
                 </div>
-                <input id="slider-stream-fps" type="range" min="0.3" max="10" step="0.1" value="1.5" />
+                <input id="slider-stream-fps" type="range" min="0.3" max="10" step="0.1" value="1.0" />
               </div>
               <div class="slider-group">
                 <div class="row-between">
@@ -779,6 +653,147 @@
           </div>
         </div>
       </section>
+    </div>
+
+    <!-- SLIDE-OVER SIDEBAR DRAWER (App Updates & Release Manager) -->
+    <div id="updater-drawer-overlay" class="drawer-overlay hidden" aria-hidden="true">
+      <div id="updater-drawer-backdrop" class="drawer-backdrop"></div>
+      <aside id="updater-drawer" class="updater-drawer glass-card glow-blue" role="dialog" aria-modal="true" aria-labelledby="lbl-global-updater-title">
+        <div class="drawer-header row-between">
+          <div>
+            <h2 id="lbl-global-updater-title" class="card-title"></h2>
+            <div id="lbl-global-updater-sub" class="card-desc"></div>
+          </div>
+          <div class="row-gap shrink-0">
+            <span id="badge-release-summary" class="pill-badge badge-cyan mono">No Release</span>
+            <button id="btn-close-updater-drawer" class="drawer-close-btn" type="button" aria-label="Close Menu">✕</button>
+          </div>
+        </div>
+
+        <div class="drawer-scroll-body stack-gap">
+          <!-- Current Latest / Active Release Highlight Card -->
+          <div id="upd-latest-card" class="upd-latest-card hidden">
+            <div class="row-between wrap-gap">
+              <span class="pill-badge badge-emerald" id="lbl-upd-latest-badge">🌟 সর্বশেষ ভার্সন</span>
+              <span id="val-upd-latest-size" class="device-meta mono"></span>
+            </div>
+            <div id="val-upd-latest-title" class="upd-latest-title mono"></div>
+            <div id="val-upd-latest-notes" class="device-meta"></div>
+          </div>
+
+          <!-- 1-Click APK File Picker -->
+          <input id="input-upd-apk-file" type="file" accept=".apk,application/vnd.android.package-archive" class="hidden" />
+          <button id="btn-upd-pick-apk" class="btn btn-primary btn-full" type="button"></button>
+
+          <!-- Staging Box (Visible after APK selected or when manual link drawer used) -->
+          <div id="upd-staging-box" class="upd-staging-box stack-gap hidden">
+            <div id="upd-picked-file-info" class="upd-file-pill hidden">
+              <div class="row-between wrap-gap">
+                <strong id="val-upd-picked-name" class="mono" style="font-size:0.84rem; word-break:break-all;"></strong>
+                <button id="btn-upd-clear-picked" class="btn-mini" type="button">✕</button>
+              </div>
+              <div id="val-upd-picked-meta" class="device-meta mono accent-cyan"></div>
+            </div>
+
+            <div id="upd-prev-guard-box" class="perm-alert amber hidden"></div>
+
+            <div id="upd-ver-suggestions" class="ver-chips-row hidden"></div>
+
+            <div class="two-col-grid">
+              <div class="stack-xs">
+                <label for="input-upd-ver-name" class="stat-label" id="lbl-upd-ver-name"></label>
+                <input id="input-upd-ver-name" class="glass-input mono" type="text" placeholder="2.9" />
+              </div>
+              <div class="stack-xs">
+                <label for="input-upd-ver-code" class="stat-label" id="lbl-upd-ver-code"></label>
+                <input id="input-upd-ver-code" class="glass-input mono" type="number" min="1" placeholder="10" />
+              </div>
+            </div>
+
+            <div id="upd-ver-error-box" class="perm-alert coral hidden"></div>
+
+            <div class="stack-xs">
+              <label for="input-upd-notes" class="stat-label" id="lbl-upd-notes"></label>
+              <textarea id="input-upd-notes" rows="2" class="glass-input" placeholder="নতুন কী কী আপডেট হয়েছে লিখুন..."></textarea>
+            </div>
+
+            <div id="upd-upload-progress-box" class="stack-xs hidden">
+              <div class="row-between">
+                <span id="val-upd-upload-status" class="device-meta accent-cyan">Uploading...</span>
+                <span id="val-upd-upload-pct" class="mono accent-emerald">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-upd-upload-progress" class="progress-fill bg-emerald" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <button id="btn-upd-save-release" class="btn btn-emerald btn-full" type="button"></button>
+          </div>
+
+          <!-- 1-Time Upload Server Setup (GitHub Token in browser localStorage) -->
+          <details id="upd-github-setup-accordion" class="local-help-accordion">
+            <summary class="row-between wrap-gap">
+              <span id="lbl-upd-gh-setup-title" style="font-size:0.84rem; font-weight:700;">🔑 অটো-আপলোড সেটআপ (১-বার)</span>
+              <span id="badge-upd-gh-status" class="pill-badge badge-amber" style="font-size:0.72rem; padding:3px 8px;">Setup</span>
+            </summary>
+            <div class="stack-xs" style="margin-top:10px;">
+              <label for="input-upd-repo" class="stat-label" id="lbl-upd-repo"></label>
+              <input id="input-upd-repo" class="glass-input mono" type="text" placeholder="gt-tech-power/gt-tech-power.github.io" />
+
+              <label for="input-upd-gh-token" class="stat-label" id="lbl-upd-gh-token"></label>
+              <input id="input-upd-gh-token" class="glass-input mono" type="password" placeholder="github_pat_... বা ghp_..." autocomplete="off" />
+
+              <div class="row-gap wrap-gap" style="margin-top:4px;">
+                <button id="btn-upd-save-gh-token" class="btn btn-primary flex-1" type="button"></button>
+                <a id="btn-upd-create-token" class="btn btn-outline flex-1" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer"></a>
+              </div>
+              <div id="lbl-upd-gh-hint" class="device-meta"></div>
+            </div>
+          </details>
+
+          <!-- Advanced / Manual URL Fallback -->
+          <details id="upd-manual-link-accordion" class="local-help-accordion">
+            <summary id="lbl-upd-manual-summary" style="font-size:0.82rem;">অ্যাডভান্সড: ডাইরেক্ট লিংক বা GitHub Release আনুন</summary>
+            <div class="stack-xs" style="margin-top:10px;">
+              <div class="row-gap wrap-gap">
+                <button id="btn-upd-fetch-github" class="btn btn-outline flex-1" type="button"></button>
+                <a id="btn-upd-open-github" class="btn btn-outline flex-1" href="https://github.com" target="_blank" rel="noopener noreferrer"></a>
+              </div>
+              <label for="input-upd-apk-url" class="stat-label" id="lbl-upd-apk-url"></label>
+              <input id="input-upd-apk-url" class="glass-input mono" type="url" placeholder="https://raw.githubusercontent.com/.../releases/app-debug.apk" />
+            </div>
+          </details>
+
+          <!-- Uploaded Versions History (Keep or Delete old builds) -->
+          <div class="stack-xs">
+            <div class="row-between wrap-gap">
+              <strong id="lbl-upd-history-title" class="stat-label"></strong>
+              <span id="badge-upd-history-count" class="pill-badge mono" style="padding:2px 8px; font-size:0.72rem;">0</span>
+            </div>
+            <div id="upd-versions-history-list" class="stack-xs"></div>
+          </div>
+
+          <!-- Target Devices Selection & Install Push -->
+          <div class="row-between wrap-gap">
+            <strong id="lbl-upd-select-devices" class="stat-label"></strong>
+            <div class="row-gap">
+              <button id="btn-upd-select-all" class="btn-mini" type="button"></button>
+              <button id="btn-upd-select-outdated" class="btn-mini" type="button"></button>
+            </div>
+          </div>
+          <div id="upd-batch-devices-list" class="stack-xs"></div>
+
+          <label class="row-between wrap-gap" style="cursor:pointer;">
+            <span id="lbl-upd-auto-prompt" class="card-desc"></span>
+            <input id="chk-upd-auto-prompt" type="checkbox" checked />
+          </label>
+
+          <div class="two-col-grid">
+            <button id="btn-upd-batch-download" class="btn btn-primary" type="button"></button>
+            <button id="btn-upd-batch-install" class="btn btn-outline" type="button"></button>
+          </div>
+        </div>
+      </aside>
     </div>
   </div>
 
