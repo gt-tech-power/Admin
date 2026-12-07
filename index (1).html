@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#08142A" />
+  <title>ShieldSync Web Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="aurora-bg" aria-hidden="true">
+    <div class="aurora-orb orb-1"></div>
+    <div class="aurora-orb orb-2"></div>
+    <div class="aurora-orb orb-3"></div>
+  </div>
+
+  <!-- Toast / Banner Notification -->
+  <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite">
+    <span id="toast-message"></span>
+    <button id="toast-close" class="toast-close" type="button" aria-label="Close">OK</button>
+  </div>
+
+  <!-- 1. AUTH SCREEN -->
+  <main id="auth-view" class="auth-shell">
+    <header class="top-utility-bar">
+      <div class="pill-badge badge-cyan">
+        <span class="dot-glow"></span>
+        <span>Web Admin • iOS Glass</span>
+      </div>
+      <div class="segmented-lang" role="group" aria-label="Language">
+        <button class="lang-btn active" data-lang="BN" type="button">বাংলা</button>
+        <button class="lang-btn" data-lang="EN" type="button">EN</button>
+      </div>
+    </header>
+
+    <section class="auth-hero">
+      <div class="shield-emblem">
+        <svg viewBox="0 0 64 64" width="54" height="54" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="shieldGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#38BDF8" />
+              <stop offset="100%" stop-color="#0A84FF" />
+            </linearGradient>
+          </defs>
+          <path d="M32 6L10 15V31C10 45.2 19.4 56.8 32 60C44.6 56.8 54 45.2 54 31V15L32 6Z" fill="url(#shieldGrad)" fill-opacity="0.22" stroke="url(#shieldGrad)" stroke-width="2.5"/>
+          <path d="M23 32L29.5 38.5L42 25" stroke="#5EEAD4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <h1 class="brand-title">ShieldSync</h1>
+      <p id="auth-tagline" class="brand-subtitle"></p>
+    </section>
+
+    <section class="glass-card auth-card glow-blue">
+      <h2 id="auth-title" class="card-title"></h2>
+      <p id="auth-subtitle" class="card-desc"></p>
+      <div id="env-warning-box" class="env-warning-box hidden"></div>
+      <div id="auth-error-box" class="error-box hidden"></div>
+
+      <div class="auth-actions">
+        <button id="btn-google-signin" class="btn btn-primary btn-full" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"/>
+          </svg>
+          <span id="btn-google-signin-text"></span>
+        </button>
+        <button id="btn-google-redirect" class="btn btn-outline btn-full hidden" type="button">
+          <span id="btn-google-redirect-text"></span>
+        </button>
+      </div>
+
+      <details class="local-help-accordion">
+        <summary id="local-help-summary"></summary>
+        <div id="local-help-body" class="local-help-body"></div>
+      </details>
+    </section>
+  </main>
+
+  <!-- 2. ADMIN WORKSPACE -->
+  <div id="admin-view" class="app-shell hidden">
+    <header class="glass-card top-navbar">
+      <div class="navbar-left">
+        <button id="btn-open-updater-drawer" class="hamburger-btn" type="button" aria-label="App Updates & Release Menu" title="App Updates & Releases">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="6.5" x2="20" y2="6.5" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17.5" x2="20" y2="17.5" />
+          </svg>
+          <span id="dot-updater-badge" class="hamburger-dot hidden"></span>
+        </button>
+        <div class="mini-shield">S</div>
+        <div>
+          <div id="nav-admin-title" class="nav-title"></div>
+          <div id="nav-admin-email" class="nav-email mono"></div>
+        </div>
+      </div>
+      <div class="navbar-right">
+        <div class="pill-badge badge-emerald desktop-only">
+          <span class="dot-online"></span>
+          <span id="nav-live-sync-label">Live Sync</span>
+        </div>
+        <div class="segmented-lang" role="group" aria-label="Language">
+          <button class="lang-btn active" data-lang="BN" type="button">বাংলা</button>
+          <button class="lang-btn" data-lang="EN" type="button">EN</button>
+        </div>
+        <button id="btn-signout" class="btn btn-danger-ghost" type="button">
+          <span id="btn-signout-text"></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="workspace-grid">
+      <!-- LEFT SIDEBAR -->
+      <aside id="sidebar-pane" class="sidebar-pane">
+        <section class="glass-card glow-blue">
+          <div class="row-between">
+            <div>
+              <h2 id="lbl-add-device" class="card-title"></h2>
+              <p id="lbl-pairing-desc" class="card-desc"></p>
+            </div>
+            <button id="btn-generate-code" class="btn btn-primary shrink-0" type="button">
+              <span id="btn-generate-code-text"></span>
+            </button>
+          </div>
+
+          <div id="pairing-code-display" class="pairing-code-box hidden">
+            <div class="pairing-code-left">
+              <span class="code-icon">#</span>
+              <span id="pairing-code-value" class="pairing-code-digits mono">------</span>
+            </div>
+            <div class="pairing-code-right">
+              <span id="pairing-code-timer" class="pill-badge badge-emerald mono">10:00</span>
+              <button id="btn-copy-code" class="btn-mini" type="button">Copy</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="devices-section">
+          <div class="row-between section-header">
+            <h2 id="lbl-my-devices" class="section-title"></h2>
+            <span id="device-count-badge" class="pill-badge badge-cyan mono">0</span>
+          </div>
+          <div id="devices-list" class="devices-list"></div>
+        </section>
+      </aside>
+
+      <!-- RIGHT MAIN PANE -->
+      <section id="detail-pane" class="detail-pane">
+        <div id="detail-empty-state" class="glass-card empty-workspace">
+          <div class="empty-icon">📱</div>
+          <h3 id="lbl-select-device-title" class="card-title"></h3>
+          <p id="lbl-select-device-desc" class="card-desc"></p>
+        </div>
+
+        <div id="detail-content" class="detail-content hidden">
+          <!-- Selected Device Header -->
+          <div class="glass-card device-header-card">
+            <div class="row-between wrap-gap">
+              <div class="row-gap">
+                <button id="btn-mobile-back" class="btn btn-outline mobile-only" type="button">←</button>
+                <div>
+                  <h2 id="det-device-name" class="device-title"></h2>
+                  <div id="det-device-meta" class="device-meta mono"></div>
+                  <div id="det-last-seen" class="device-meta mono"></div>
+                </div>
+              </div>
+              <span id="det-status-badge" class="pill-badge"></span>
+            </div>
+            <div class="badges-row">
+              <span id="det-pill-wifi" class="pill-badge mono">Wi-Fi: --</span>
+              <span id="det-pill-mobdata" class="pill-badge mono">Data: --</span>
+              <span id="det-pill-bt" class="pill-badge mono">BT: --</span>
+              <span id="det-pill-screen" class="pill-badge">Screen: --</span>
+              <span id="det-pill-version" class="pill-badge mono">v--</span>
+              <span id="det-pill-frozen" class="pill-badge badge-coral hidden"></span>
+            </div>
+          </div>
+
+          <!-- 7-Tab Bar -->
+          <nav class="segmented-tabs" role="tablist">
+            <button class="tab-btn active" data-tab="CONTROLS" type="button"></button>
+            <button class="tab-btn" data-tab="LIVE_VIEW" type="button"></button>
+            <button class="tab-btn" data-tab="PRE_RECORDED" type="button"></button>
+            <button class="tab-btn" data-tab="LOCATION" type="button"></button>
+            <button class="tab-btn" data-tab="ANALYTICS" type="button"></button>
+            <button class="tab-btn" data-tab="HEALTH_LOGS" type="button"></button>
+            <button class="tab-btn" data-tab="APP_UPDATE" type="button"></button>
+          </nav>
+
+          <!-- TAB 1: CONTROLS -->
+          <div id="tab-CONTROLS" class="tab-panel">
+            <!-- Command Queue & Emergency Stop Card -->
+            <div id="cmd-control-card" class="glass-card glow-cyan stack-xs">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-cmd-control-title" class="card-title"></h3>
+                <span id="badge-cmds-state" class="pill-badge badge-emerald">ACTIVE</span>
+              </div>
+              <p id="lbl-cmd-control-desc" class="card-desc"></p>
+              <div class="row-gap wrap-gap">
+                <button id="btn-resume-cmds" class="btn btn-emerald flex-1 hidden" type="button"></button>
+                <button id="btn-clear-stop-cmds" class="btn btn-danger-outline flex-1" type="button"></button>
+              </div>
+            </div>
+
+            <div class="quick-grid">
+              <button id="act-flashlight" class="glass-action-tile" type="button">
+                <span class="tile-icon">🔦</span>
+                <span id="lbl-flashlight" class="tile-label"></span>
+                <span id="val-flashlight" class="tile-state mono">OFF</span>
+              </button>
+              <button id="act-lock" class="glass-action-tile" type="button">
+                <span class="tile-icon">🔒</span>
+                <span id="lbl-lock" class="tile-label"></span>
+                <span class="tile-state mono">LOCK NOW</span>
+              </button>
+              <button id="act-siren" class="glass-action-tile" type="button">
+                <span class="tile-icon">🚨</span>
+                <span id="lbl-siren" class="tile-label"></span>
+                <span id="val-siren" class="tile-state mono">OFF</span>
+              </button>
+              <button id="act-sync" class="glass-action-tile" type="button">
+                <span class="tile-icon">🔄</span>
+                <span id="lbl-sync" class="tile-label"></span>
+                <span class="tile-state mono">SYNC</span>
+              </button>
+            </div>
+
+            <!-- Connectivity Status & Radio Controls -->
+            <div class="glass-card glow-cyan stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-connectivity-title" class="card-title"></h3>
+                <span id="val-network-type" class="pill-badge badge-cyan mono">UNKNOWN</span>
+              </div>
+              <div class="radio-grid">
+                <button id="act-wifi" class="glass-action-tile" type="button">
+                  <span class="tile-icon">📶</span>
+                  <span id="lbl-wifi" class="tile-label">Wi-Fi</span>
+                  <span id="val-wifi" class="tile-state mono">OFF</span>
+                </button>
+                <button id="act-mobile-data" class="glass-action-tile" type="button">
+                  <span class="tile-icon">📡</span>
+                  <span id="lbl-mobile-data" class="tile-label">Mobile Data</span>
+                  <span id="val-mobile-data" class="tile-state mono">OFF</span>
+                </button>
+                <button id="act-bluetooth" class="glass-action-tile" type="button">
+                  <span class="tile-icon">🔵</span>
+                  <span id="lbl-bluetooth" class="tile-label">Bluetooth</span>
+                  <span id="val-bluetooth" class="tile-state mono">OFF</span>
+                </button>
+              </div>
+              <p id="lbl-connectivity-os-note" class="card-desc"></p>
+            </div>
+
+            <div class="glass-card stack-gap">
+              <div class="slider-group">
+                <div class="row-between">
+                  <label id="lbl-vol-media" for="slider-media"></label>
+                  <span id="val-vol-media" class="mono accent-cyan">50%</span>
+                </div>
+                <input id="slider-media" type="range" min="0" max="100" value="50" />
+              </div>
+
+              <div class="slider-group">
+                <div class="row-between">
+                  <label id="lbl-vol-ring" for="slider-ring"></label>
+                  <span id="val-vol-ring" class="mono accent-blue">50%</span>
+                </div>
+                <input id="slider-ring" type="range" min="0" max="100" value="50" />
+              </div>
+
+              <div class="slider-group">
+                <div class="row-between">
+                  <label id="lbl-brightness" for="slider-brightness"></label>
+                  <span id="val-brightness" class="mono accent-amber">50%</span>
+                </div>
+                <input id="slider-brightness" type="range" min="5" max="100" value="50" />
+              </div>
+            </div>
+
+            <div class="two-col-grid">
+              <!-- Bangla / EN TTS -->
+              <div class="glass-card stack-gap">
+                <div class="row-between wrap-gap">
+                  <h3 id="lbl-tts-title" class="card-title"></h3>
+                  <div class="segmented-lang">
+                    <button class="seg-chip active" data-tts-lang="AUTO" type="button">Auto</button>
+                    <button class="seg-chip" data-tts-lang="BN" type="button">বাংলা</button>
+                    <button class="seg-chip" data-tts-lang="EN" type="button">EN</button>
+                  </div>
+                </div>
+                <textarea id="input-tts" rows="2" class="glass-input"></textarea>
+                <button id="btn-send-tts" class="btn btn-primary btn-full" type="button"></button>
+              </div>
+
+              <!-- Lost Mode -->
+              <div id="lost-mode-card" class="glass-card stack-gap">
+                <h3 id="lbl-lost-title" class="card-title"></h3>
+                <textarea id="input-lost-msg" rows="2" class="glass-input"></textarea>
+                <button id="btn-lost-mode" class="btn btn-danger btn-full" type="button"></button>
+              </div>
+            </div>
+
+            <!-- Interactive Highlight Touchpad + Screenshot Sync -->
+            <div class="glass-card stack-gap">
+              <div class="row-between wrap-gap">
+                <div>
+                  <h3 id="lbl-draw-title" class="card-title"></h3>
+                  <p id="lbl-draw-hint" class="card-desc"></p>
+                </div>
+                <button id="btn-highlight-shot-sync" class="btn btn-primary shrink-0" type="button">📸 Screenshot Sync</button>
+              </div>
+              <div class="touchpad-wrapper">
+                <div id="highlight-touchpad" class="highlight-touchpad" title="Click/Tap to highlight Receiver screen">
+                  <img id="highlight-bg-img" class="highlight-bg-img hidden" alt="Synced Screen" />
+                  <div class="touchpad-notch"></div>
+                  <div id="highlight-marker" class="highlight-marker hidden"></div>
+                </div>
+              </div>
+              <button id="btn-clear-highlight" class="btn btn-outline btn-full" type="button"></button>
+            </div>
+          </div>
+
+          <!-- TAB 2: LIVE VIEW -->
+          <div id="tab-LIVE_VIEW" class="tab-panel hidden">
+            <div class="glass-card glow-cyan stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-live-title" class="card-title"></h3>
+                <div class="row-gap">
+                  <button id="btn-toggle-live-audio" class="btn-mini" type="button">🔊 Listen Live Audio</button>
+                  <span id="live-source-badge" class="pill-badge badge-cyan mono">IDLE</span>
+                </div>
+              </div>
+              <div class="live-canvas-box">
+                <img id="live-frame-img" class="live-frame-img hidden" alt="Live Remote Preview" />
+                <div id="live-idle-text" class="live-idle-text">Stream Idle</div>
+              </div>
+              <div class="stack-xs">
+                <div class="row-between">
+                  <span id="lbl-mic-level" class="card-desc"></span>
+                  <span id="val-mic-db" class="mono accent-emerald">0.0 dB</span>
+                </div>
+                <div class="progress-track">
+                  <div id="bar-mic-db" class="progress-fill bg-emerald" style="width: 0%;"></div>
+                </div>
+              </div>
+              <div class="row-gap wrap-gap">
+                <button id="btn-req-screen" class="btn btn-primary flex-1" type="button"></button>
+                <button id="btn-stop-stream" class="btn btn-danger-outline" type="button"></button>
+              </div>
+              <div class="row-gap wrap-gap">
+                <button id="btn-cam-back" class="btn btn-outline flex-1" type="button"></button>
+                <button id="btn-cam-front" class="btn btn-outline flex-1" type="button"></button>
+              </div>
+              <div class="row-gap wrap-gap">
+                <button id="btn-audio-only-live" class="btn btn-outline flex-1" type="button"></button>
+                <button id="btn-live-record-clip" class="btn btn-emerald flex-1" type="button"></button>
+              </div>
+            </div>
+
+            <!-- Video Quality, FPS & Bitrate Profiles -->
+            <div class="glass-card stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-stream-quality" class="card-title"></h3>
+                <span id="val-stream-profile-badge" class="pill-badge badge-cyan mono">SMOOTH</span>
+              </div>
+              <div class="profiles-row">
+                <button class="profile-btn" data-profile="DATA_SAVER" data-q="20" data-fps="0.8" data-kbps="100" type="button">DATA SAVER</button>
+                <button class="profile-btn active" data-profile="SMOOTH" data-q="35" data-fps="1.0" data-kbps="250" type="button">SMOOTH</button>
+                <button class="profile-btn" data-profile="BALANCED" data-q="55" data-fps="2.5" data-kbps="700" type="button">BALANCED</button>
+                <button class="profile-btn" data-profile="HIGH" data-q="80" data-fps="4.0" data-kbps="1800" type="button">HIGH</button>
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label for="slider-stream-quality">Quality</label>
+                  <span id="val-stream-quality" class="mono accent-cyan">35%</span>
+                </div>
+                <input id="slider-stream-quality" type="range" min="10" max="95" value="35" />
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label for="slider-stream-fps">Target FPS</label>
+                  <span id="val-stream-fps" class="mono accent-blue">1.0 fps</span>
+                </div>
+                <input id="slider-stream-fps" type="range" min="0.3" max="10" step="0.1" value="1.0" />
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label for="slider-stream-bitrate">Target Bitrate</label>
+                  <span id="val-stream-bitrate" class="mono accent-emerald">250 kbps</span>
+                </div>
+                <input id="slider-stream-bitrate" type="range" min="30" max="5000" step="10" value="250" />
+              </div>
+            </div>
+
+            <div class="stats-grid-4">
+              <div class="glass-stat">
+                <div id="lbl-stat-battery" class="stat-label"></div>
+                <div id="val-stat-battery" class="stat-val accent-emerald mono">--</div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-stat-ram" class="stat-label"></div>
+                <div id="val-stat-ram" class="stat-val accent-cyan mono">--</div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-stat-storage" class="stat-label"></div>
+                <div id="val-stat-storage" class="stat-val accent-blue mono">--</div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-stat-location" class="stat-label"></div>
+                <div id="val-stat-location" class="stat-val accent-amber mono">--</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: PRE-RECORDED (10-min auto-delete + storage meter) -->
+          <div id="tab-PRE_RECORDED" class="tab-panel hidden">
+            <div class="glass-card glow-amber stack-xs">
+              <h3 id="lbl-prerec-title" class="card-title"></h3>
+              <p id="lbl-prerec-notice" class="card-desc accent-amber"></p>
+            </div>
+
+            <div class="glass-card stack-xs">
+              <div class="row-between wrap-gap">
+                <strong id="lbl-storage-meter-1" class="card-title"></strong>
+                <span id="val-storage-meter-1" class="mono accent-cyan">0 KB / 1.00 GB</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-storage-meter-1" class="progress-fill bg-emerald" style="width: 1%;"></div>
+              </div>
+            </div>
+
+            <div class="glass-card glow-blue stack-gap">
+              <div class="two-col-grid">
+                <button id="btn-prerec-screenshot" class="btn btn-primary" type="button"></button>
+                <button id="btn-prerec-audio" class="btn btn-emerald" type="button"></button>
+                <button id="btn-prerec-cam-back" class="btn btn-outline" type="button"></button>
+                <button id="btn-prerec-cam-front" class="btn btn-outline" type="button"></button>
+              </div>
+            </div>
+
+            <div id="prerec-list" class="stack-gap"></div>
+          </div>
+
+          <!-- TAB 4: LOCATION -->
+          <div id="tab-LOCATION" class="tab-panel hidden">
+            <div class="glass-card glow-emerald stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-loc-section-title" class="card-title"></h3>
+                <span id="val-loc-online-badge" class="pill-badge"></span>
+              </div>
+              <p id="lbl-loc-section-desc" class="card-desc"></p>
+
+              <div class="two-col-grid">
+                <div class="glass-stat">
+                  <div class="stat-label">Latitude / Longitude</div>
+                  <div id="val-loc-coords" class="stat-val accent-cyan mono">--</div>
+                </div>
+                <div class="glass-stat">
+                  <div class="stat-label">Accuracy</div>
+                  <div id="val-loc-acc" class="stat-val accent-amber mono">--</div>
+                </div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-loc-updated-at" class="stat-label"></div>
+                <div id="val-loc-updated-at" class="stat-val accent-emerald mono">--</div>
+              </div>
+
+              <iframe id="location-map-frame" class="location-map-frame hidden" title="Receiver Location Map" loading="lazy"></iframe>
+
+              <div class="row-gap wrap-gap">
+                <button id="btn-refresh-location" class="btn btn-primary flex-1" type="button"></button>
+                <a id="btn-open-maps" class="btn btn-outline flex-1" target="_blank" rel="noopener noreferrer"></a>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 5: ANALYTICS -->
+          <div id="tab-ANALYTICS" class="tab-panel hidden">
+            <h3 id="lbl-live-speed" class="section-title"></h3>
+            <div class="two-col-grid">
+              <div class="glass-stat">
+                <div id="lbl-dl-speed" class="stat-label"></div>
+                <div id="val-dl-speed" class="stat-val accent-cyan mono">0 B/s</div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-ul-speed" class="stat-label"></div>
+                <div id="val-ul-speed" class="stat-val accent-blue mono">0 B/s</div>
+              </div>
+            </div>
+
+            <!-- Calendar / Day Switcher -->
+            <div class="glass-card glow-blue stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-calendar-title" class="card-title"></h3>
+                <input id="analytics-date-picker" class="glass-date-input mono" type="date" />
+              </div>
+              <div id="analytics-day-chips" class="day-chips-row"></div>
+            </div>
+
+            <h3 id="lbl-daily-data" class="section-title"></h3>
+            <div class="glass-stat">
+              <div id="lbl-total-screen-time" class="stat-label"></div>
+              <div id="val-total-screen-time" class="stat-val accent-cyan mono">0m</div>
+            </div>
+
+            <div class="stats-grid-4">
+              <div class="glass-stat">
+                <div id="lbl-wifi-dl" class="stat-label"></div>
+                <div id="val-wifi-dl" class="stat-val accent-cyan mono">0 B</div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-wifi-ul" class="stat-label"></div>
+                <div id="val-wifi-ul" class="stat-val accent-blue mono">0 B</div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-mob-dl" class="stat-label"></div>
+                <div id="val-mob-dl" class="stat-val accent-amber mono">0 B</div>
+              </div>
+              <div class="glass-stat">
+                <div id="lbl-mob-ul" class="stat-label"></div>
+                <div id="val-mob-ul" class="stat-val accent-coral mono">0 B</div>
+              </div>
+            </div>
+
+            <div class="glass-stat">
+              <div id="lbl-total-today" class="stat-label"></div>
+              <div id="val-total-today" class="stat-val accent-emerald mono">0 B</div>
+            </div>
+
+            <!-- Retention Timer -->
+            <div class="glass-card stack-gap">
+              <div class="row-between">
+                <h3 id="lbl-retention-title" class="card-title"></h3>
+                <span id="val-retention-days" class="mono accent-cyan">30 days</span>
+              </div>
+              <div class="retention-row">
+                <button class="ret-btn" data-days="7" type="button">7d</button>
+                <button class="ret-btn" data-days="15" type="button">15d</button>
+                <button class="ret-btn" data-days="30" type="button">30d</button>
+                <button class="ret-btn" data-days="60" type="button">60d</button>
+                <button class="ret-btn" data-days="90" type="button">90d</button>
+              </div>
+            </div>
+
+            <h3 id="lbl-app-usage" class="section-title"></h3>
+            <div id="top-apps-list" class="stack-gap"></div>
+          </div>
+
+          <!-- TAB 6: HEALTH & LOGS -->
+          <div id="tab-HEALTH_LOGS" class="tab-panel hidden">
+            <!-- Uninstall Protection Card -->
+            <div id="uninstall-block-card" class="glass-card stack-xs">
+              <div class="row-between">
+                <h3 id="lbl-uninstall-title" class="card-title"></h3>
+                <label class="glass-switch" aria-label="Uninstall Block Protection">
+                  <input id="toggle-uninstall-block" type="checkbox" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+              <p id="lbl-uninstall-desc" class="card-desc"></p>
+            </div>
+
+            <!-- Firebase Storage Meter Card -->
+            <div class="glass-card stack-xs">
+              <div class="row-between wrap-gap">
+                <strong id="lbl-storage-meter-2" class="card-title"></strong>
+                <span id="val-storage-meter-2" class="mono accent-cyan">0 KB / 1.00 GB</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-storage-meter-2" class="progress-fill bg-emerald" style="width: 1%;"></div>
+              </div>
+            </div>
+
+            <div id="perm-health-card" class="glass-card stack-gap">
+              <div class="row-between">
+                <h3 id="lbl-perm-health" class="card-title"></h3>
+                <span id="val-perm-badge" class="pill-badge"></span>
+              </div>
+              <div id="val-perm-missing" class="perm-alert coral hidden"></div>
+              <div id="val-perm-stale" class="perm-alert amber hidden"></div>
+              <button id="btn-unlink-device" class="btn btn-danger-outline btn-full" type="button"></button>
+            </div>
+
+            <div class="row-between wrap-gap">
+              <div>
+                <h3 id="lbl-recent-cmds" class="section-title"></h3>
+                <p id="lbl-cmds-autoclean-hint" class="card-desc"></p>
+              </div>
+              <div class="row-gap wrap-gap">
+                <button id="btn-clear-stop-cmds-logs" class="btn-mini btn-mini-danger" type="button"></button>
+                <button id="btn-clear-cmds" class="btn-mini btn-mini-danger hidden" type="button"></button>
+              </div>
+            </div>
+            <div id="commands-list" class="stack-gap"></div>
+
+            <div class="row-between wrap-gap">
+              <div>
+                <h3 id="lbl-audit-logs" class="section-title"></h3>
+                <p id="lbl-logs-keep10-hint" class="card-desc"></p>
+              </div>
+              <button id="btn-clear-logs" class="btn-mini btn-mini-danger hidden" type="button"></button>
+            </div>
+            <div id="audit-logs-list" class="stack-gap"></div>
+          </div>
+
+          <!-- TAB 7: APP UPDATES & LIVE SCREEN/LOCK -->
+          <div id="tab-APP_UPDATE" class="tab-panel hidden">
+            <div class="glass-card glow-cyan stack-gap">
+              <div class="row-between wrap-gap">
+                <div>
+                  <h3 id="lbl-det-screen-title" class="card-title"></h3>
+                  <div id="val-det-upd-lastseen" class="device-meta mono"></div>
+                </div>
+                <span id="val-det-screen-badge" class="pill-badge">--</span>
+              </div>
+            </div>
+
+            <div class="glass-card glow-blue stack-gap">
+              <h3 id="lbl-det-upd-title" class="card-title"></h3>
+              <div class="two-col-grid">
+                <div class="glass-stat">
+                  <div id="lbl-det-installed-ver" class="stat-label"></div>
+                  <div id="val-det-installed-ver" class="stat-val accent-cyan mono">--</div>
+                </div>
+                <div class="glass-stat">
+                  <div id="lbl-det-target-ver" class="stat-label"></div>
+                  <div id="val-det-target-ver" class="stat-val accent-emerald mono">--</div>
+                </div>
+              </div>
+
+              <div class="row-between wrap-gap">
+                <span id="val-det-upd-state" class="pill-badge badge-cyan">--</span>
+                <span id="val-det-upd-speed" class="mono accent-cyan">--</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-det-upd-progress" class="progress-fill" style="width: 0%;"></div>
+              </div>
+              <div id="val-det-upd-bytes" class="device-meta mono">0 MB / 0 MB (0%)</div>
+              <div id="val-det-upd-error" class="perm-alert coral hidden"></div>
+
+              <label class="row-between wrap-gap" style="cursor:pointer;">
+                <span id="lbl-det-auto-prompt" class="card-desc"></span>
+                <input id="chk-det-auto-prompt" type="checkbox" checked />
+              </label>
+
+              <div class="row-gap wrap-gap">
+                <button id="btn-det-download-update" class="btn btn-primary flex-1" type="button"></button>
+                <button id="btn-det-install-prompt" class="btn btn-emerald flex-1" type="button"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- SLIDE-OVER SIDEBAR DRAWER (App Updates & Release Manager) -->
+    <div id="updater-drawer-overlay" class="drawer-overlay hidden" aria-hidden="true">
+      <div id="updater-drawer-backdrop" class="drawer-backdrop"></div>
+      <aside id="updater-drawer" class="updater-drawer glass-card glow-blue" role="dialog" aria-modal="true" aria-labelledby="lbl-global-updater-title">
+        <div class="drawer-header row-between">
+          <div>
+            <h2 id="lbl-global-updater-title" class="card-title"></h2>
+            <div id="lbl-global-updater-sub" class="card-desc"></div>
+          </div>
+          <div class="row-gap shrink-0">
+            <span id="badge-release-summary" class="pill-badge badge-cyan mono">No Release</span>
+            <button id="btn-close-updater-drawer" class="drawer-close-btn" type="button" aria-label="Close Menu">✕</button>
+          </div>
+        </div>
+
+        <div class="drawer-scroll-body stack-gap">
+          <!-- Current Latest / Active Release Highlight Card -->
+          <div id="upd-latest-card" class="upd-latest-card hidden">
+            <div class="row-between wrap-gap">
+              <span class="pill-badge badge-emerald" id="lbl-upd-latest-badge">🌟 সর্বশেষ ভার্সন</span>
+              <span id="val-upd-latest-size" class="device-meta mono"></span>
+            </div>
+            <div id="val-upd-latest-title" class="upd-latest-title mono"></div>
+            <div id="val-upd-latest-notes" class="device-meta"></div>
+          </div>
+
+          <!-- 1-Click APK File Picker -->
+          <input id="input-upd-apk-file" type="file" accept=".apk,application/vnd.android.package-archive" class="hidden" />
+          <button id="btn-upd-pick-apk" class="btn btn-primary btn-full" type="button"></button>
+
+          <!-- Staging Box (Visible after APK selected or when manual link drawer used) -->
+          <div id="upd-staging-box" class="upd-staging-box stack-gap hidden">
+            <div id="upd-picked-file-info" class="upd-file-pill hidden">
+              <div class="row-between wrap-gap">
+                <strong id="val-upd-picked-name" class="mono" style="font-size:0.84rem; word-break:break-all;"></strong>
+                <button id="btn-upd-clear-picked" class="btn-mini" type="button">✕</button>
+              </div>
+              <div id="val-upd-picked-meta" class="device-meta mono accent-cyan"></div>
+            </div>
+
+            <div id="upd-prev-guard-box" class="perm-alert amber hidden"></div>
+
+            <div id="upd-ver-suggestions" class="ver-chips-row hidden"></div>
+
+            <div class="two-col-grid">
+              <div class="stack-xs">
+                <label for="input-upd-ver-name" class="stat-label" id="lbl-upd-ver-name"></label>
+                <input id="input-upd-ver-name" class="glass-input mono" type="text" placeholder="2.9" />
+              </div>
+              <div class="stack-xs">
+                <label for="input-upd-ver-code" class="stat-label" id="lbl-upd-ver-code"></label>
+                <input id="input-upd-ver-code" class="glass-input mono" type="number" min="1" placeholder="10" />
+              </div>
+            </div>
+
+            <div id="upd-ver-error-box" class="perm-alert coral hidden"></div>
+
+            <div class="stack-xs">
+              <label for="input-upd-notes" class="stat-label" id="lbl-upd-notes"></label>
+              <textarea id="input-upd-notes" rows="2" class="glass-input" placeholder="নতুন কী কী আপডেট হয়েছে লিখুন..."></textarea>
+            </div>
+
+            <div id="upd-upload-progress-box" class="stack-xs hidden">
+              <div class="row-between">
+                <span id="val-upd-upload-status" class="device-meta accent-cyan">Uploading...</span>
+                <span id="val-upd-upload-pct" class="mono accent-emerald">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="bar-upd-upload-progress" class="progress-fill bg-emerald" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <button id="btn-upd-save-release" class="btn btn-emerald btn-full" type="button"></button>
+          </div>
+
+          <!-- 1-Time Upload Server Setup (GitHub Token in browser localStorage) -->
+          <details id="upd-github-setup-accordion" class="local-help-accordion">
+            <summary class="row-between wrap-gap">
+              <span id="lbl-upd-gh-setup-title" style="font-size:0.84rem; font-weight:700;">🔑 অটো-আপলোড সেটআপ (১-বার)</span>
+              <span id="badge-upd-gh-status" class="pill-badge badge-amber" style="font-size:0.72rem; padding:3px 8px;">Setup</span>
+            </summary>
+            <div class="stack-xs" style="margin-top:10px;">
+              <label for="input-upd-repo" class="stat-label" id="lbl-upd-repo"></label>
+              <input id="input-upd-repo" class="glass-input mono" type="text" placeholder="gt-tech-power/gt-tech-power.github.io" />
+
+              <label for="input-upd-gh-token" class="stat-label" id="lbl-upd-gh-token"></label>
+              <input id="input-upd-gh-token" class="glass-input mono" type="password" placeholder="github_pat_... বা ghp_..." autocomplete="off" />
+
+              <div class="row-gap wrap-gap" style="margin-top:4px;">
+                <button id="btn-upd-save-gh-token" class="btn btn-primary flex-1" type="button"></button>
+                <a id="btn-upd-create-token" class="btn btn-outline flex-1" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer"></a>
+              </div>
+              <div id="lbl-upd-gh-hint" class="device-meta"></div>
+            </div>
+          </details>
+
+          <!-- Advanced / Manual URL Fallback -->
+          <details id="upd-manual-link-accordion" class="local-help-accordion">
+            <summary id="lbl-upd-manual-summary" style="font-size:0.82rem;">অ্যাডভান্সড: ডাইরেক্ট লিংক বা GitHub Release আনুন</summary>
+            <div class="stack-xs" style="margin-top:10px;">
+              <div class="row-gap wrap-gap">
+                <button id="btn-upd-fetch-github" class="btn btn-outline flex-1" type="button"></button>
+                <a id="btn-upd-open-github" class="btn btn-outline flex-1" href="https://github.com" target="_blank" rel="noopener noreferrer"></a>
+              </div>
+              <label for="input-upd-apk-url" class="stat-label" id="lbl-upd-apk-url"></label>
+              <input id="input-upd-apk-url" class="glass-input mono" type="url" placeholder="https://raw.githubusercontent.com/.../releases/app-debug.apk" />
+            </div>
+          </details>
+
+          <!-- Uploaded Versions History (Keep or Delete old builds) -->
+          <div class="stack-xs">
+            <div class="row-between wrap-gap">
+              <strong id="lbl-upd-history-title" class="stat-label"></strong>
+              <span id="badge-upd-history-count" class="pill-badge mono" style="padding:2px 8px; font-size:0.72rem;">0</span>
+            </div>
+            <div id="upd-versions-history-list" class="stack-xs"></div>
+          </div>
+
+          <!-- Target Devices Selection & Install Push -->
+          <div class="row-between wrap-gap">
+            <strong id="lbl-upd-select-devices" class="stat-label"></strong>
+            <div class="row-gap">
+              <button id="btn-upd-select-all" class="btn-mini" type="button"></button>
+              <button id="btn-upd-select-outdated" class="btn-mini" type="button"></button>
+            </div>
+          </div>
+          <div id="upd-batch-devices-list" class="stack-xs"></div>
+
+          <label class="row-between wrap-gap" style="cursor:pointer;">
+            <span id="lbl-upd-auto-prompt" class="card-desc"></span>
+            <input id="chk-upd-auto-prompt" type="checkbox" checked />
+          </label>
+
+          <div class="two-col-grid">
+            <button id="btn-upd-batch-download" class="btn btn-primary" type="button"></button>
+            <button id="btn-upd-batch-install" class="btn btn-outline" type="button"></button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
