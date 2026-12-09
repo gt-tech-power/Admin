@@ -97,6 +97,7 @@
         </div>
       </div>
       <div class="navbar-right">
+        <button id="btn-backup-auth" class="btn-mini hidden" type="button">🔑 Backup #2 Sign-In</button>
         <div class="pill-badge badge-emerald desktop-only">
           <span class="dot-online"></span>
           <span id="nav-live-sync-label">Live Sync</span>
@@ -138,9 +139,12 @@
         </section>
 
         <section class="devices-section">
-          <div class="row-between section-header">
-            <h2 id="lbl-my-devices" class="section-title"></h2>
-            <span id="device-count-badge" class="pill-badge badge-cyan mono">0</span>
+          <div class="row-between section-header wrap-gap">
+            <div class="row-gap">
+              <h2 id="lbl-my-devices" class="section-title"></h2>
+              <span id="device-count-badge" class="pill-badge badge-cyan mono">0</span>
+            </div>
+            <button id="btn-online-check-sync" class="btn-mini" type="button">🔄 অনলাইন চেক সিঙ্ক</button>
           </div>
           <div id="devices-list" class="devices-list"></div>
         </section>
@@ -156,7 +160,7 @@
 
         <div id="detail-content" class="detail-content hidden">
           <!-- Selected Device Header -->
-          <div class="glass-card device-header-card">
+          <div id="det-header-card" class="glass-card device-header-card">
             <div class="row-between wrap-gap">
               <div class="row-gap">
                 <button id="btn-mobile-back" class="btn btn-outline mobile-only" type="button">←</button>
@@ -168,6 +172,7 @@
               </div>
               <span id="det-status-badge" class="pill-badge"></span>
             </div>
+            <div id="det-offline-banner" class="offline-banner-strip hidden"></div>
             <div class="badges-row">
               <span id="det-pill-wifi" class="pill-badge mono">Wi-Fi: --</span>
               <span id="det-pill-mobdata" class="pill-badge mono">Data: --</span>
@@ -225,6 +230,31 @@
                 <span id="lbl-sync" class="tile-label"></span>
                 <span class="tile-state mono">SYNC</span>
               </button>
+            </div>
+
+            <!-- Per-Device Auto-Sync & Keep-Alive Setting -->
+            <div id="autosync-control-card" class="glass-card glow-cyan stack-gap">
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-autosync-title" class="card-title"></h3>
+                <span id="badge-autosync-mode" class="pill-badge badge-emerald mono">NEVER</span>
+              </div>
+              <p id="lbl-autosync-desc" class="card-desc"></p>
+              <div class="autosync-row">
+                <button class="autosync-btn active" data-autosync="NEVER" type="button" id="btn-autosync-never">কখনোই সিঙ্ক করবে না (০ কোটা)</button>
+                <button class="autosync-btn" data-autosync="EVERY_10_MIN" type="button" id="btn-autosync-10m">প্রতি ১০ মিনিটে সিঙ্ক</button>
+              </div>
+            </div>
+
+            <!-- Granular Item-by-Item Sync -->
+            <div class="glass-card stack-gap">
+              <h3 id="lbl-granular-sync-title" class="card-title"></h3>
+              <div class="granular-sync-row">
+                <button class="btn-mini" data-gsync="FLASHLIGHT" id="btn-gsync-flash" type="button">🔦 ফ্ল্যাশলাইট</button>
+                <button class="btn-mini" data-gsync="BATTERY_NET" id="btn-gsync-bat" type="button">🔋 ব্যাটারি/নেট</button>
+                <button class="btn-mini" data-gsync="SCREEN_STATE" id="btn-gsync-screen" type="button">📱 স্ক্রিন/লক</button>
+                <button class="btn-mini" data-gsync="LOCATION" id="btn-gsync-loc" type="button">📍 লোকেশন</button>
+                <button class="btn-mini" data-gsync="USAGE_TODAY" id="btn-gsync-usage" type="button">📊 আজকের ডেটা</button>
+              </div>
             </div>
 
             <!-- Connectivity Status & Radio Controls -->
@@ -327,15 +357,18 @@
             <div class="glass-card glow-cyan stack-gap">
               <div class="row-between wrap-gap">
                 <h3 id="lbl-live-title" class="card-title"></h3>
-                <div class="row-gap">
+                <div class="row-gap wrap-gap">
                   <button id="btn-toggle-live-audio" class="btn-mini" type="button">🔊 Listen Live Audio</button>
+                  <span id="rtc-status-pill" class="pill-badge badge-cyan mono hidden">WebRTC</span>
                   <span id="live-source-badge" class="pill-badge badge-cyan mono">IDLE</span>
                 </div>
               </div>
               <div class="live-canvas-box">
+                <video id="live-webrtc-video" class="live-frame-img hidden" autoplay playsinline muted></video>
                 <img id="live-frame-img" class="live-frame-img hidden" alt="Live Remote Preview" />
                 <div id="live-idle-text" class="live-idle-text">Stream Idle</div>
               </div>
+              <audio id="live-webrtc-audio" autoplay playsinline></audio>
               <div class="stack-xs">
                 <div class="row-between">
                   <span id="lbl-mic-level" class="card-desc"></span>
@@ -356,6 +389,31 @@
               <div class="row-gap wrap-gap">
                 <button id="btn-audio-only-live" class="btn btn-outline flex-1" type="button"></button>
                 <button id="btn-live-record-clip" class="btn btn-emerald flex-1" type="button"></button>
+              </div>
+            </div>
+
+            <!-- Screenshot-to-Screen View (0 Consent Popups, 0 Quota via WebRTC DataChannel) -->
+            <div class="glass-card glow-blue stack-gap">
+              <div class="row-between wrap-gap">
+                <div>
+                  <h3 id="lbl-ssview-title" class="card-title"></h3>
+                  <p id="lbl-ssview-desc" class="card-desc"></p>
+                </div>
+                <button id="btn-screenshot-view" class="btn btn-primary shrink-0" type="button"></button>
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label id="lbl-ss-fps" for="slider-ss-fps">Screenshot Rate</label>
+                  <span id="val-ss-fps" class="mono accent-cyan">0.8 fps</span>
+                </div>
+                <input id="slider-ss-fps" type="range" min="0.2" max="1.0" step="0.1" value="0.8" />
+              </div>
+              <div class="slider-group">
+                <div class="row-between">
+                  <label id="lbl-ss-quality" for="slider-ss-quality">Screenshot Quality</label>
+                  <span id="val-ss-quality" class="mono accent-emerald">55%</span>
+                </div>
+                <input id="slider-ss-quality" type="range" min="15" max="92" step="1" value="55" />
               </div>
             </div>
 
@@ -383,7 +441,7 @@
                   <label for="slider-stream-fps">Target FPS</label>
                   <span id="val-stream-fps" class="mono accent-blue">1.0 fps</span>
                 </div>
-                <input id="slider-stream-fps" type="range" min="0.3" max="10" step="0.1" value="1.0" />
+                <input id="slider-stream-fps" type="range" min="0.3" max="20" step="0.1" value="1.0" />
               </div>
               <div class="slider-group">
                 <div class="row-between">
@@ -417,7 +475,10 @@
           <!-- TAB 3: PRE-RECORDED (10-min auto-delete + storage meter) -->
           <div id="tab-PRE_RECORDED" class="tab-panel hidden">
             <div class="glass-card glow-amber stack-xs">
-              <h3 id="lbl-prerec-title" class="card-title"></h3>
+              <div class="row-between wrap-gap">
+                <h3 id="lbl-prerec-title" class="card-title"></h3>
+                <button id="btn-refresh-prerec" class="btn-mini" type="button">🔄 রিফ্রেশ</button>
+              </div>
               <p id="lbl-prerec-notice" class="card-desc accent-amber"></p>
             </div>
 
@@ -494,7 +555,11 @@
             <div class="glass-card glow-blue stack-gap">
               <div class="row-between wrap-gap">
                 <h3 id="lbl-calendar-title" class="card-title"></h3>
-                <input id="analytics-date-picker" class="glass-date-input mono" type="date" />
+                <div class="row-gap wrap-gap">
+                  <button id="btn-refresh-usage" class="btn-mini" type="button">🔄 রিফ্রেশ</button>
+                  <button id="btn-sync-14d-history" class="btn-mini" type="button">📊 ১৪ দিনের হিস্ট্রি সিঙ্ক</button>
+                  <input id="analytics-date-picker" class="glass-date-input mono" type="date" />
+                </div>
               </div>
               <div id="analytics-day-chips" class="day-chips-row"></div>
             </div>
@@ -600,7 +665,10 @@
                 <h3 id="lbl-audit-logs" class="section-title"></h3>
                 <p id="lbl-logs-keep10-hint" class="card-desc"></p>
               </div>
-              <button id="btn-clear-logs" class="btn-mini btn-mini-danger hidden" type="button"></button>
+              <div class="row-gap wrap-gap">
+                <button id="btn-refresh-logs" class="btn-mini" type="button">🔄 রিফ্রেশ</button>
+                <button id="btn-clear-logs" class="btn-mini btn-mini-danger hidden" type="button"></button>
+              </div>
             </div>
             <div id="audit-logs-list" class="stack-gap"></div>
           </div>
@@ -702,11 +770,11 @@
             <div class="two-col-grid">
               <div class="stack-xs">
                 <label for="input-upd-ver-name" class="stat-label" id="lbl-upd-ver-name"></label>
-                <input id="input-upd-ver-name" class="glass-input mono" type="text" placeholder="2.10" />
+                <input id="input-upd-ver-name" class="glass-input mono" type="text" placeholder="2.11" />
               </div>
               <div class="stack-xs">
                 <label for="input-upd-ver-code" class="stat-label" id="lbl-upd-ver-code"></label>
-                <input id="input-upd-ver-code" class="glass-input mono" type="number" min="1" placeholder="11" />
+                <input id="input-upd-ver-code" class="glass-input mono" type="number" min="1" placeholder="12" />
               </div>
             </div>
 
@@ -794,6 +862,19 @@
           </div>
         </div>
       </aside>
+    </div>
+  </div>
+
+  <!-- Backup Firebase (#2) Explicit Confirmation Modal -->
+  <div id="backup-fallback-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-fallback-title">
+    <div id="modal-fallback-backdrop" class="modal-backdrop"></div>
+    <div class="glass-card glow-amber fallback-modal-card stack-gap">
+      <h3 id="modal-fallback-title" class="card-title"></h3>
+      <p id="modal-fallback-msg" class="card-desc"></p>
+      <div class="row-gap wrap-gap">
+        <button id="btn-fallback-no" class="btn btn-outline flex-1" type="button"></button>
+        <button id="btn-fallback-yes" class="btn btn-primary flex-1" type="button"></button>
+      </div>
     </div>
   </div>
 

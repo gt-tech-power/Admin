@@ -5,6 +5,7 @@ import {
   signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
+  signInWithCredential,
   signOut,
   onAuthStateChanged,
   setPersistence,
@@ -19,6 +20,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  arrayUnion,
   query,
   where,
   getDocs,
@@ -27,7 +29,7 @@ import {
   serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
-// Same live Firebase project & named Firestore database as the ShieldSync Android app
+// Primary (#1) live Firebase project & named Firestore database (Control, Pairing, Telemetry, Signaling)
 const firebaseConfig = {
   apiKey: "AIzaSyAcDZNCMMWXio5hnHGqCASzO5CnLyll4sI",
   authDomain: "atr-main.firebaseapp.com",
@@ -35,6 +37,17 @@ const firebaseConfig = {
   storageBucket: "atr-main.firebasestorage.app",
   messagingSenderId: "576466394671",
   appId: "1:576466394671:android:096e912274f6d5573c30da"
+};
+
+// Secondary (#2) Backup Firebase project (atr-backup-765f1) ONLY for user-confirmed fallback media
+const backupFirebaseConfig = {
+  apiKey: "AIzaSyAnF8h5GNcVS3NUmYwylu-6anJAI705HcI",
+  authDomain: "atr-backup-765f1.firebaseapp.com",
+  projectId: "atr-backup-765f1",
+  storageBucket: "atr-backup-765f1.firebasestorage.app",
+  messagingSenderId: "137050146889",
+  appId: "1:137050146889:web:60651c7cb749bd13cf9798",
+  measurementId: "G-74X71ZK18X"
 };
 
 const DATABASE_ID = "ai-studio-android-shieldsy-2fb6aa4d-0326-4e6e-a000-a610993e91ac";
@@ -45,6 +58,12 @@ const auth = getAuth(app);
 const db = getFirestore(app, DATABASE_ID);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
+
+const backupApp = initializeApp(backupFirebaseConfig, "atr-backup");
+const backupAuth = getAuth(backupApp);
+const backupDb = getFirestore(backupApp);
+const backupGoogleProvider = new GoogleAuthProvider();
+backupGoogleProvider.setCustomParameters({ prompt: "select_account" });
 
 // ---------------- I18N ----------------
 const STRINGS = {
@@ -209,7 +228,31 @@ const STRINGS = {
     auditLogs: "স্বচ্ছতা ও অ্যাক্টিভিটি অডিট লগ",
     logsKeep10Hint: "সর্বশেষ ১০টি লগ অটো-সেভ থাকে, পুরোনো লগ স্বয়ংক্রিয়ভাবে মুছে যায়।",
     clearAllLogs: "🗑 সব মুছুন",
-    noLogs: "এখনো কোনো লগ নেই।"
+    noLogs: "এখনো কোনো লগ নেই।",
+    refreshBtn: "🔄 রিফ্রেশ",
+    sync14dBtn: "📊 ১৪ দিনের হিস্ট্রি সিঙ্ক",
+    offlineWarningBanner: "⚠️ ডিভাইসটি বর্তমানে অফলাইন — সর্বশেষ হার্টবিট ২৫ মিনিটের বেশি পুরনো বা অনলাইন চেকে সাড়া দেয়নি।",
+    onlineCheckSync: "🔄 অনলাইন চেক সিঙ্ক",
+    onlineCheckRunning: "⏳ চেক হচ্ছে...",
+    autoSyncTitle: "অটো-সিঙ্ক ও কিপ-অ্যালাইভ সেটিং",
+    autoSyncDesc: "নতুন ডিভাইস ডিফল্টভাবে 'কখনোই সিঙ্ক করবে না (০ কোটা)' মোডে থাকে। ফোনে অ্যাপ কিল হয়ে গেলে 'প্রতি ১০ মিনিটে' অন করুন।",
+    autoSyncNever: "কখনোই সিঙ্ক করবে না (০ কোটা)",
+    autoSync10m: "প্রতি ১০ মিনিটে সিঙ্ক",
+    granularSyncTitle: "আলাদা আলাদা আইটেম সিঙ্ক (সাশ্রয়ী)",
+    gsyncFlash: "🔦 ফ্ল্যাশলাইট",
+    gsyncBat: "🔋 ব্যাটারি/নেট",
+    gsyncScreen: "📱 স্ক্রিন/লক",
+    gsyncLoc: "📍 লোকেশন",
+    gsyncUsage: "📊 আজকের ডেটা",
+    ssViewTitle: "স্ক্রিনশট টু স্ক্রিন লাইভ ভিউ (০ পপআপ)",
+    ssViewDesc: "অনুমতি পপআপ ছাড়াই WebRTC P2P দিয়ে ধারাবাহিক স্ক্রিনশট দেখাবে (কোটা ০)!",
+    ssViewStart: "▶ স্ক্রিনশট ভিউ",
+    ssFpsLabel: "স্ক্রিনশট রেট (FPS)",
+    ssQualityLabel: "স্ক্রিনশট কোয়ালিটি",
+    fallbackNo: "না",
+    fallbackYes: "হ্যাঁ (Backup #2 ব্যবহার)",
+    backupAuthNeeded: "🔑 Backup #2 লগইন",
+    backupAuthReady: "✓ Backup #2 রেডি"
   },
   EN: {
     tagline: "Transparent Consent-Based Web Admin Control Panel",
@@ -372,7 +415,31 @@ const STRINGS = {
     auditLogs: "Transparency & Audit Log",
     logsKeep10Hint: "Only the latest 10 entries are kept; older records auto-delete automatically.",
     clearAllLogs: "🗑 Clear All",
-    noLogs: "No logs recorded yet."
+    noLogs: "No logs recorded yet.",
+    refreshBtn: "🔄 Refresh",
+    sync14dBtn: "📊 Sync 14d History",
+    offlineWarningBanner: "⚠️ Device is currently offline — last heartbeat is older than 25 minutes or did not respond to Online Check.",
+    onlineCheckSync: "🔄 Online Check Sync",
+    onlineCheckRunning: "⏳ Checking...",
+    autoSyncTitle: "Auto-Sync & Keep-Alive Mode",
+    autoSyncDesc: "Default 'Never (0 Quota)' sends zero periodic heartbeats. Enable 'Every 10 Min' only if phone OEM kills background apps.",
+    autoSyncNever: "Never Sync (0 Quota)",
+    autoSync10m: "Sync Every 10 Min",
+    granularSyncTitle: "Granular Item Sync (Quota Saver)",
+    gsyncFlash: "🔦 Flashlight",
+    gsyncBat: "🔋 Battery/Net",
+    gsyncScreen: "📱 Screen/Lock",
+    gsyncLoc: "📍 Location",
+    gsyncUsage: "📊 Today Usage",
+    ssViewTitle: "Screenshot-to-Screen View (0 Popups)",
+    ssViewDesc: "Streams continuous Accessibility screenshots over WebRTC P2P without system consent popups!",
+    ssViewStart: "▶ Screenshot View",
+    ssFpsLabel: "Screenshot Rate (FPS)",
+    ssQualityLabel: "Screenshot Quality",
+    fallbackNo: "No",
+    fallbackYes: "Yes (Use Backup #2)",
+    backupAuthNeeded: "🔑 Backup #2 Sign-In",
+    backupAuthReady: "✓ Backup #2 Ready"
   }
 };
 
@@ -391,6 +458,7 @@ const state = {
   dailyUsageList: [],
   selectedDateKey: null,
   preRecordedItems: [],
+  auditLogs: [],
   recentCommands: [],
   pendingFlashlightMap: new Map(),
   flashlightOverrideMap: new Map(),
@@ -406,7 +474,31 @@ const state = {
   unsubReleaseHistory: null,
   unsubDevices: null,
   unsubDetail: [],
-  quotaCooldownUntilMs: 0
+  unsubTabStream: [],
+  loadedTabs: new Set(),
+  quotaCooldownUntilMs: 0,
+  googleIdToken: sessionStorage.getItem("atr_google_id_token") || "",
+  backupUser: null,
+  pingOfflineSet: new Set(),
+  pingBaselines: null,
+  onlineCheckInProgress: false,
+  rtcPc: null,
+  rtcDc: null,
+  rtcSessionId: "",
+  rtcDeviceId: "",
+  rtcMode: "IDLE",
+  rtcConnState: "IDLE",
+  rtcUnsubSession: null,
+  rtcTimeoutId: null,
+  rtcDataTimeoutId: null,
+  rtcAppliedCandidates: new Set(),
+  rtcSentCandCount: 0,
+  rtcPendingTransfers: new Map(),
+  useBackupLiveDeviceId: null,
+  useBackupHighlightDeviceId: null,
+  fallbackModalConfirmFn: null,
+  ssFps: 0.8,
+  ssQuality: 55
 };
 
 // ---------------- HELPERS ----------------
@@ -482,9 +574,10 @@ function formatFirestoreError(err) {
 
 function isDeviceOnline(dev) {
   if (!dev || dev.online !== true) return false;
+  if (state.pingOfflineSet.has(dev.id)) return false;
   const hbMs = getHeartbeatMs(dev);
   if (hbMs <= 0) return false;
-  return (Date.now() - hbMs) <= 720000;
+  return (Date.now() - hbMs) <= 1500000;
 }
 
 function formatLastSeen(ms) {
@@ -704,6 +797,32 @@ function applyTranslations() {
   $("lbl-logs-keep10-hint").textContent = t.logsKeep10Hint;
   $("btn-clear-cmds").textContent = t.clearAllLogs;
   $("btn-clear-logs").textContent = t.clearAllLogs;
+  if ($("btn-refresh-prerec")) $("btn-refresh-prerec").textContent = t.refreshBtn;
+  if ($("btn-refresh-usage")) $("btn-refresh-usage").textContent = t.refreshBtn;
+  if ($("btn-sync-14d-history")) $("btn-sync-14d-history").textContent = t.sync14dBtn;
+  if ($("btn-refresh-logs")) $("btn-refresh-logs").textContent = t.refreshBtn;
+
+  if ($("btn-online-check-sync")) {
+    $("btn-online-check-sync").textContent = state.onlineCheckInProgress ? t.onlineCheckRunning : t.onlineCheckSync;
+  }
+  if ($("lbl-autosync-title")) $("lbl-autosync-title").textContent = t.autoSyncTitle;
+  if ($("lbl-autosync-desc")) $("lbl-autosync-desc").textContent = t.autoSyncDesc;
+  if ($("btn-autosync-never")) $("btn-autosync-never").textContent = t.autoSyncNever;
+  if ($("btn-autosync-10m")) $("btn-autosync-10m").textContent = t.autoSync10m;
+  if ($("lbl-granular-sync-title")) $("lbl-granular-sync-title").textContent = t.granularSyncTitle;
+  if ($("btn-gsync-flash")) $("btn-gsync-flash").textContent = t.gsyncFlash;
+  if ($("btn-gsync-bat")) $("btn-gsync-bat").textContent = t.gsyncBat;
+  if ($("btn-gsync-screen")) $("btn-gsync-screen").textContent = t.gsyncScreen;
+  if ($("btn-gsync-loc")) $("btn-gsync-loc").textContent = t.gsyncLoc;
+  if ($("btn-gsync-usage")) $("btn-gsync-usage").textContent = t.gsyncUsage;
+  if ($("lbl-ssview-title")) $("lbl-ssview-title").textContent = t.ssViewTitle;
+  if ($("lbl-ssview-desc")) $("lbl-ssview-desc").textContent = t.ssViewDesc;
+  if ($("btn-screenshot-view")) $("btn-screenshot-view").textContent = t.ssViewStart;
+  if ($("lbl-ss-fps")) $("lbl-ss-fps").textContent = t.ssFpsLabel;
+  if ($("lbl-ss-quality")) $("lbl-ss-quality").textContent = t.ssQualityLabel;
+  if ($("btn-fallback-no")) $("btn-fallback-no").textContent = t.fallbackNo;
+  if ($("btn-fallback-yes")) $("btn-fallback-yes").textContent = t.fallbackYes;
+  updateBackupAuthButton();
 
   $("lbl-global-updater-title").textContent = t.updaterTitle;
   $("lbl-global-updater-sub").textContent = t.updaterSub;
@@ -767,14 +886,73 @@ function showAuthError(err) {
   }
 }
 
+async function syncBackupSignInWithToken(idToken) {
+  if (!idToken || backupAuth.currentUser) return Boolean(backupAuth.currentUser);
+  try {
+    await setPersistence(backupAuth, browserLocalPersistence);
+    const cred = GoogleAuthProvider.credential(idToken);
+    await signInWithCredential(backupAuth, cred);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function ensureBackupSignedInInteractive() {
+  if (backupAuth.currentUser) return true;
+  if (state.googleIdToken) {
+    const ok = await syncBackupSignInWithToken(state.googleIdToken);
+    if (ok) return true;
+  }
+  try {
+    await setPersistence(backupAuth, browserLocalPersistence);
+    await signInWithPopup(backupAuth, backupGoogleProvider);
+    return Boolean(backupAuth.currentUser);
+  } catch (err) {
+    showToast(`Backup #2 login failed: ${err?.message || err}`);
+    return false;
+  }
+}
+
+function updateBackupAuthButton() {
+  const btn = $("btn-backup-auth");
+  if (!btn) return;
+  if (!state.user) {
+    btn.classList.add("hidden");
+    return;
+  }
+  btn.classList.remove("hidden");
+  const t = STRINGS[state.lang] || STRINGS.BN;
+  if (state.backupUser) {
+    btn.textContent = t.backupAuthReady;
+    btn.className = "btn-mini";
+    btn.style.borderColor = "rgba(52, 211, 153, 0.55)";
+    btn.style.color = "#6ee7b7";
+  } else {
+    btn.textContent = t.backupAuthNeeded;
+    btn.className = "btn-mini";
+    btn.style.borderColor = "rgba(251, 191, 36, 0.65)";
+    btn.style.color = "#fcd34d";
+  }
+}
+
 async function handleSignIn(useRedirect = false) {
   $("auth-error-box").classList.add("hidden");
   const btn = $("btn-google-signin");
   btn.disabled = true;
   try {
     await setPersistence(auth, browserLocalPersistence);
-    if (useRedirect) await signInWithRedirect(auth, googleProvider);
-    else await signInWithPopup(auth, googleProvider);
+    if (useRedirect) {
+      await signInWithRedirect(auth, googleProvider);
+    } else {
+      const res = await signInWithPopup(auth, googleProvider);
+      const cred = GoogleAuthProvider.credentialFromResult(res);
+      if (cred?.idToken) {
+        state.googleIdToken = cred.idToken;
+        sessionStorage.setItem("atr_google_id_token", cred.idToken);
+        syncBackupSignInWithToken(cred.idToken);
+      }
+    }
   } catch (err) {
     showAuthError(err);
   } finally {
@@ -782,13 +960,20 @@ async function handleSignIn(useRedirect = false) {
   }
 }
 
-// ---------------- FIRESTORE SUBSCRIPTIONS ----------------
+// ---------------- FIRESTORE SUBSCRIPTIONS & LAZY LOADERS ----------------
+function clearTabStreamListeners() {
+  state.unsubTabStream.forEach((fn) => { try { fn(); } catch (_) {} });
+  state.unsubTabStream = [];
+}
+
 function clearDetailListeners() {
+  clearTabStreamListeners();
   state.unsubDetail.forEach((fn) => { try { fn(); } catch (_) {} });
   state.unsubDetail = [];
 }
 
 function clearAllListeners() {
+  stopWebRtcSession(true);
   if (state.unsubDevices) {
     try { state.unsubDevices(); } catch (_) {}
     state.unsubDevices = null;
@@ -803,7 +988,26 @@ function clearAllListeners() {
   }
   clearAllPendingFlashlights();
   state.recentCommands = [];
+  state.auditLogs = [];
+  state.loadedTabs.clear();
   clearDetailListeners();
+}
+
+async function loadReleaseHistoryOnce(uid) {
+  if (!uid) return;
+  try {
+    const snap = await getDocs(collection(db, "app_releases", uid, "versions"));
+    state.releaseHistory = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => {
+        const codeDiff = (Number(b.versionCode) || 0) - (Number(a.versionCode) || 0);
+        if (codeDiff !== 0) return codeDiff;
+        return (b.updatedAt?.seconds || b.createdAt?.seconds || 0) - (a.updatedAt?.seconds || a.createdAt?.seconds || 0);
+      });
+    renderGlobalUpdaterSection();
+  } catch (_) {
+    state.releaseHistory = [];
+  }
 }
 
 function subscribeAppRelease(user) {
@@ -835,23 +1039,6 @@ function subscribeAppRelease(user) {
     renderGlobalUpdaterSection();
     renderSelectedDeviceDetails();
   });
-
-  state.unsubReleaseHistory = onSnapshot(
-    collection(db, "app_releases", user.uid, "versions"),
-    (snap) => {
-      state.releaseHistory = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => {
-          const codeDiff = (Number(b.versionCode) || 0) - (Number(a.versionCode) || 0);
-          if (codeDiff !== 0) return codeDiff;
-          return (b.updatedAt?.seconds || b.createdAt?.seconds || 0) - (a.updatedAt?.seconds || a.createdAt?.seconds || 0);
-        });
-      renderGlobalUpdaterSection();
-    },
-    () => {
-      state.releaseHistory = [];
-    }
-  );
 }
 
 function subscribeAdminDevices(user) {
@@ -864,6 +1051,15 @@ function subscribeAdminDevices(user) {
       state.devices = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (isDeviceOnline(b) ? 1 : 0) - (isDeviceOnline(a) ? 1 : 0));
+
+      if (state.pingOfflineSet.size > 0 && state.pingBaselines) {
+        for (const dev of state.devices) {
+          const base = state.pingBaselines.get(dev.id) ?? 0;
+          if (state.pingOfflineSet.has(dev.id) && dev.online === true && getHeartbeatMs(dev) > base) {
+            state.pingOfflineSet.delete(dev.id);
+          }
+        }
+      }
 
       reconcileFlashlightConfirmation();
       $("device-count-badge").textContent = String(state.devices.length);
@@ -882,11 +1078,19 @@ function subscribeAdminDevices(user) {
 }
 
 function selectDevice(deviceId) {
+  if (state.selectedDeviceId !== deviceId) {
+    stopWebRtcSession(true);
+    state.useBackupLiveDeviceId = null;
+    state.useBackupHighlightDeviceId = null;
+    hideBackupFallbackModal();
+  }
   state.selectedDeviceId = deviceId;
   state.dailyUsageList = [];
   state.selectedDateKey = null;
   state.preRecordedItems = [];
+  state.auditLogs = [];
   state.recentCommands = [];
+  state.loadedTabs.clear();
   if (deviceId) {
     localStorage.setItem("shieldsync_web_selected_dev", deviceId);
     document.querySelector(".workspace-grid").classList.add("mobile-detail-open");
@@ -900,84 +1104,131 @@ function selectDevice(deviceId) {
   renderSelectedDeviceDetails();
 }
 
-function subscribeSelectedDeviceStreams(deviceId) {
-  clearDetailListeners();
+async function loadPreRecordedOnce(deviceId) {
   if (!state.user || !deviceId) return;
-  const uid = state.user.uid;
-
-  // 1. Live Stream Frame + Live PCM8 Audio
-  const u1 = onSnapshot(doc(db, "devices", deviceId, "live_stream", "latest"), (snap) => {
-    const frame = snap.exists() ? snap.data() : null;
-    renderLiveStream(frame);
-    if (frame?.active && frame.audioBase64) {
-      playLivePcm8Base64(frame.audioBase64, frame.audioSeq, frame.audioSampleRate);
+  const localRtcItems = state.preRecordedItems.filter((it) => String(it.id || "").startsWith("rtc_"));
+  let backupItems = [];
+  try {
+    if (!backupAuth.currentUser && state.googleIdToken) {
+      await syncBackupSignInWithToken(state.googleIdToken);
     }
-  });
-
-  // 1b. Highlight Screenshot Sync
-  const u1b = onSnapshot(doc(db, "devices", deviceId, "live_stream", "highlight_shot"), (snap) => {
-    const hs = snap.exists() ? snap.data() : null;
-    const bgImg = $("highlight-bg-img");
-    const valid = hs && hs.frameBase64 && (!hs.expiresAtMs || hs.expiresAtMs > Date.now());
-    if (valid) {
-      bgImg.src = `data:image/jpeg;base64,${hs.frameBase64}`;
-      bgImg.classList.remove("hidden");
-    } else {
-      bgImg.classList.add("hidden");
-      bgImg.removeAttribute("src");
-    }
-  });
-
-  // 2. Pre-Recorded Media (filter adminUid == uid)
-  const u2 = onSnapshot(
-    query(collection(db, "devices", deviceId, "pre_recorded"), where("adminUid", "==", uid)),
-    (snap) => {
+    const bUser = backupAuth.currentUser;
+    if (bUser?.email) {
+      const snap = await getDocs(
+        query(collection(backupDb, "backup_devices", deviceId, "pre_recorded"), where("adminEmail", "==", bUser.email))
+      );
       const now = Date.now();
-      state.preRecordedItems = snap.docs
+      backupItems = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .filter((it) => {
           if (it.expiresAtMs && it.expiresAtMs <= now) {
-            if (!isInQuotaCooldown()) {
-              deleteDoc(doc(db, "devices", deviceId, "pre_recorded", it.id)).catch((e) => formatFirestoreError(e));
-            }
+            deleteDoc(doc(backupDb, "backup_devices", deviceId, "pre_recorded", it.id)).catch(() => {});
             return false;
           }
           return true;
         })
         .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-      renderPreRecordedList();
     }
-  );
+  } catch (err) {
+    showToast(formatFirestoreError(err));
+  }
+  const merged = [...localRtcItems, ...backupItems].sort((a, b) => {
+    const aMs = (a.createdAt?.seconds ? a.createdAt.seconds * 1000 : a.createdLocalMs || 0);
+    const bMs = (b.createdAt?.seconds ? b.createdAt.seconds * 1000 : b.createdLocalMs || 0);
+    return bMs - aMs;
+  });
+  state.preRecordedItems = merged;
+  state.loadedTabs.add("PRE_RECORDED");
+  renderPreRecordedList();
+}
 
-  // 3. Daily Usage (filter adminUid == uid)
-  const u3 = onSnapshot(
-    query(collection(db, "devices", deviceId, "daily_usage"), where("adminUid", "==", uid)),
-    (snap) => {
-      state.dailyUsageList = snap.docs
-        .map((d) => d.data())
-        .sort((a, b) => (b.dateKey || "").localeCompare(a.dateKey || ""));
-      if (!state.selectedDateKey || !state.dailyUsageList.some((x) => x.dateKey === state.selectedDateKey)) {
-        state.selectedDateKey = state.dailyUsageList[0]?.dateKey || new Date().toISOString().slice(0, 10);
-      }
-      renderDailyUsage();
+async function loadDailyUsageOnce(deviceId) {
+  if (!state.user || !deviceId) return;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "devices", deviceId, "daily_usage"), where("adminUid", "==", state.user.uid))
+    );
+    state.dailyUsageList = snap.docs
+      .map((d) => d.data())
+      .sort((a, b) => (b.dateKey || "").localeCompare(a.dateKey || ""));
+    if (!state.selectedDateKey || !state.dailyUsageList.some((x) => x.dateKey === state.selectedDateKey)) {
+      state.selectedDateKey = state.dailyUsageList[0]?.dateKey || new Date().toISOString().slice(0, 10);
     }
-  );
+    state.loadedTabs.add("ANALYTICS");
+    renderDailyUsage();
+  } catch (err) {
+    showToast(formatFirestoreError(err));
+  }
+}
 
-  // 4. Audit Logs (Latest 10 + Auto-Trim when > 15 to save reads/writes)
-  const u4 = onSnapshot(
-    query(collection(db, "devices", deviceId, "audit_logs"), where("adminUid", "==", uid)),
-    (snap) => {
-      const sorted = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
-      if (sorted.length > 15 && !isInQuotaCooldown()) {
-        trimSubCollectionTo10(deviceId, "audit_logs");
-      }
-      renderAuditLogs(sorted.slice(0, 10));
+async function loadAuditLogsOnce(deviceId) {
+  if (!state.user || !deviceId) return;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "devices", deviceId, "audit_logs"), where("adminUid", "==", state.user.uid))
+    );
+    const sorted = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
+    if (sorted.length > 15 && !isInQuotaCooldown()) {
+      trimSubCollectionTo10(deviceId, "audit_logs");
     }
-  );
+    state.auditLogs = sorted.slice(0, 10);
+    state.loadedTabs.add("HEALTH_LOGS");
+    renderAuditLogs(state.auditLogs);
+  } catch (err) {
+    showToast(formatFirestoreError(err));
+  }
+}
 
-  // 5. Pending Commands Queue (Receiver auto-deletes executed commands)
+function syncActiveTabResources(deviceId) {
+  clearTabStreamListeners();
+  if (!state.user || !deviceId) return;
+
+  if (state.activeTab === "LIVE_VIEW") {
+    if (state.useBackupLiveDeviceId === deviceId && backupAuth.currentUser) {
+      const u1 = onSnapshot(doc(backupDb, "backup_devices", deviceId, "live_stream", "latest"), (snap) => {
+        const frame = snap.exists() ? snap.data() : null;
+        renderLiveStream(frame);
+        if (frame?.active && frame.audioBase64) {
+          playLivePcm8Base64(frame.audioBase64, frame.audioSeq, frame.audioSampleRate);
+        }
+      });
+      state.unsubTabStream.push(u1);
+    } else {
+      renderLiveStream(null);
+    }
+  } else if (state.activeTab === "CONTROLS") {
+    if (state.useBackupHighlightDeviceId === deviceId && backupAuth.currentUser) {
+      const u1b = onSnapshot(doc(backupDb, "backup_devices", deviceId, "live_stream", "highlight_shot"), (snap) => {
+        const hs = snap.exists() ? snap.data() : null;
+        const bgImg = $("highlight-bg-img");
+        const valid = hs && hs.frameBase64 && (!hs.expiresAtMs || hs.expiresAtMs > Date.now());
+        if (valid) {
+          bgImg.src = `data:image/jpeg;base64,${hs.frameBase64}`;
+          bgImg.classList.remove("hidden");
+        } else {
+          bgImg.classList.add("hidden");
+          bgImg.removeAttribute("src");
+        }
+      });
+      state.unsubTabStream.push(u1b);
+    }
+  } else if (state.activeTab === "PRE_RECORDED" && !state.loadedTabs.has("PRE_RECORDED")) {
+    loadPreRecordedOnce(deviceId);
+  } else if (state.activeTab === "ANALYTICS" && !state.loadedTabs.has("ANALYTICS")) {
+    loadDailyUsageOnce(deviceId);
+  } else if (state.activeTab === "HEALTH_LOGS" && !state.loadedTabs.has("HEALTH_LOGS")) {
+    loadAuditLogsOnce(deviceId);
+  }
+}
+
+function subscribeSelectedDeviceStreams(deviceId) {
+  clearDetailListeners();
+  if (!state.user || !deviceId) return;
+  const uid = state.user.uid;
+
+  // Keep only Pending Commands Queue live-subscribed; all other tabs load lazily via syncActiveTabResources()
   const u5 = onSnapshot(
     query(collection(db, "devices", deviceId, "commands"), where("adminUid", "==", uid)),
     (snap) => {
@@ -991,7 +1242,8 @@ function subscribeSelectedDeviceStreams(deviceId) {
     }
   );
 
-  state.unsubDetail = [u1, u1b, u2, u3, u4, u5];
+  state.unsubDetail = [u5];
+  syncActiveTabResources(deviceId);
 }
 
 // ---------------- RENDERING ----------------
@@ -1016,9 +1268,10 @@ function renderDevicesList() {
     const onlineNow = isDeviceOnline(dev);
     const missingTotal = (dev.missingPermissions?.length || 0) + (dev.stalePermissions?.length || 0);
     let glowClass = "";
-    if (dev.lostModeActive) glowClass = "glow-coral";
+    if (!onlineNow) glowClass = "offline-red";
+    else if (dev.lostModeActive) glowClass = "glow-coral";
     else if (missingTotal > 0) glowClass = "glow-amber";
-    else if (onlineNow) glowClass = "glow-cyan";
+    else glowClass = "glow-cyan";
 
     card.className = `glass-card device-card ${glowClass} ${state.selectedDeviceId === dev.id ? "selected" : ""}`;
     card.onclick = () => selectDevice(dev.id);
@@ -1030,8 +1283,8 @@ function renderDevicesList() {
     titleWrap.className = "row-gap";
     const dot = document.createElement("span");
     dot.className = "dot-online";
-    dot.style.background = onlineNow ? "var(--emerald)" : "var(--text-muted)";
-    dot.style.boxShadow = onlineNow ? "0 0 10px var(--emerald)" : "none";
+    dot.style.background = onlineNow ? "var(--emerald)" : "var(--coral)";
+    dot.style.boxShadow = onlineNow ? "0 0 10px var(--emerald)" : "0 0 10px var(--coral)";
 
     const nameBlock = document.createElement("div");
     const nameEl = document.createElement("div");
@@ -1042,18 +1295,22 @@ function renderDevicesList() {
     metaEl.textContent = `${dev.deviceModel || "Android"} • ${dev.ownerEmail || ""}`;
     const seenEl = document.createElement("div");
     seenEl.className = "device-meta mono";
-    seenEl.style.color = onlineNow ? "var(--emerald)" : "var(--text-muted)";
+    seenEl.style.color = onlineNow ? "var(--emerald)" : "#fda4af";
     seenEl.textContent = `${onlineNow ? t.online : t.offline} • ${t.lastSeen} ${formatLastSeen(getHeartbeatMs(dev))}`;
     nameBlock.append(nameEl, metaEl, seenEl);
     titleWrap.append(dot, nameBlock);
 
     const arrow = document.createElement("span");
-    arrow.className = "accent-cyan";
+    arrow.className = onlineNow ? "accent-cyan" : "accent-coral";
     arrow.textContent = "→";
     topRow.append(titleWrap, arrow);
 
     const badges = document.createElement("div");
     badges.className = "badges-row";
+    const statusPill = document.createElement("span");
+    statusPill.className = `pill-badge ${onlineNow ? "badge-emerald" : "badge-coral"}`;
+    statusPill.textContent = onlineNow ? t.online : t.offline;
+
     const bat = document.createElement("span");
     bat.className = `pill-badge ${(dev.batteryLevel || 0) <= 20 ? "badge-coral" : "badge-emerald"}`;
     bat.textContent = `${dev.batteryCharging ? "⚡" : "🔋"} ${dev.batteryLevel ?? 0}%`;
@@ -1075,7 +1332,7 @@ function renderDevicesList() {
     health.className = `pill-badge ${missingTotal > 0 ? "badge-amber" : "badge-emerald"}`;
     health.textContent = missingTotal > 0 ? `⚠ ${missingTotal}` : `✓ ${t.healthy}`;
 
-    badges.append(bat, spd, scrPill, verPill, health);
+    badges.append(statusPill, bat, spd, scrPill, verPill, health);
     if (dev.commandsFrozen) {
       const frz = document.createElement("span");
       frz.className = "pill-badge badge-coral";
@@ -1396,6 +1653,17 @@ function renderSelectedDeviceDetails() {
   $("det-device-name").textContent = dev.deviceName || "Android Device";
   $("det-device-meta").textContent = `${dev.deviceModel || ""} • ${dev.androidVersion || ""} • ${dev.ownerEmail || ""}`;
   $("det-last-seen").textContent = `${t.lastSeen} ${formatLastSeen(getHeartbeatMs(dev))}`;
+  $("det-last-seen").style.color = onlineNow ? "var(--text-secondary)" : "#fda4af";
+
+  const hdrCard = $("det-header-card");
+  if (hdrCard) {
+    hdrCard.classList.toggle("offline-red", !onlineNow);
+  }
+  const offBanner = $("det-offline-banner");
+  if (offBanner) {
+    offBanner.textContent = t.offlineWarningBanner;
+    offBanner.classList.toggle("hidden", onlineNow);
+  }
 
   const badge = $("det-status-badge");
   if (dev.pausedByOwner) {
@@ -1405,7 +1673,7 @@ function renderSelectedDeviceDetails() {
     badge.className = "pill-badge badge-emerald";
     badge.textContent = t.online;
   } else {
-    badge.className = "pill-badge";
+    badge.className = "pill-badge badge-coral";
     badge.textContent = t.offline;
   }
 
@@ -1472,6 +1740,17 @@ function renderSelectedDeviceDetails() {
     stopBtnLogs.textContent = isFrozen ? t.resumeCmds : t.clearStopCmds;
     stopBtnLogs.className = `btn-mini ${isFrozen ? "btn-mini-emerald" : "btn-mini-danger"}`;
   }
+
+  // Per-Device Auto-Sync Mode
+  const autoSync = dev.autoSyncMode === "EVERY_10_MIN" ? "EVERY_10_MIN" : "NEVER";
+  const autoBadge = $("badge-autosync-mode");
+  if (autoBadge) {
+    autoBadge.textContent = autoSync === "EVERY_10_MIN" ? "10 MIN" : "NEVER (0 Quota)";
+    autoBadge.className = `pill-badge mono ${autoSync === "EVERY_10_MIN" ? "badge-amber" : "badge-emerald"}`;
+  }
+  document.querySelectorAll(".autosync-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.autosync === autoSync);
+  });
 
   // App Update Tab (TAB 7)
   $("val-det-upd-lastseen").textContent = `${t.lastSeen} ${formatLastSeen(getHeartbeatMs(dev))}`;
@@ -1602,7 +1881,7 @@ function renderSelectedDeviceDetails() {
   }
 
   const locBadge = $("val-loc-online-badge");
-  locBadge.className = `pill-badge ${onlineNow ? "badge-emerald" : "badge-amber"}`;
+  locBadge.className = `pill-badge ${onlineNow ? "badge-emerald" : "badge-coral"}`;
   locBadge.textContent = onlineNow ? t.online : t.offline;
   $("val-loc-coords").textContent = hasLoc ? `${lat.toFixed(5)}, ${lon.toFixed(5)}` : "Unavailable";
   $("val-loc-acc").textContent = dev.locationAccuracyM > 0 ? `±${Math.round(dev.locationAccuracyM)} m` : "--";
@@ -1669,13 +1948,51 @@ function renderSelectedDeviceDetails() {
 function renderLiveStream(frame) {
   const t = STRINGS[state.lang] || STRINGS.BN;
   const img = $("live-frame-img");
+  const vid = $("live-webrtc-video");
   const idle = $("live-idle-text");
   const badge = $("live-source-badge");
   const audioBtn = $("btn-audio-only-live");
 
-  const audioOnlyActive = !!(frame?.active && frame?.sourceType === "AUDIO_ONLY");
+  const hasRtcVideo = Boolean(vid && vid.srcObject && vid.srcObject.getVideoTracks().length > 0 && state.rtcConnState === "CONNECTED");
+  const rtcAudioOnly = state.rtcMode === "AUDIO_ONLY" && (state.rtcConnState === "CONNECTING" || state.rtcConnState === "CONNECTED");
+  const audioOnlyActive = rtcAudioOnly || !!(frame?.active && frame?.sourceType === "AUDIO_ONLY");
   audioBtn.textContent = audioOnlyActive ? t.audioLiveStop : t.audioLiveStart;
   audioBtn.className = `btn flex-1 ${audioOnlyActive ? "btn-danger" : "btn-outline"}`;
+
+  updateRtcStatusPill();
+
+  if (hasRtcVideo) {
+    vid.classList.remove("hidden");
+    img.classList.add("hidden");
+    idle.classList.add("hidden");
+    badge.textContent = `${state.rtcMode} (P2P)`;
+    return;
+  }
+  if (vid) vid.classList.add("hidden");
+
+  if (state.rtcMode === "SCREENSHOT_VIEW" && state.rtcConnState === "CONNECTED" && !img.classList.contains("hidden")) {
+    badge.textContent = "SCREENSHOT_VIEW (P2P)";
+    idle.classList.add("hidden");
+    return;
+  }
+
+  if (rtcAudioOnly) {
+    badge.textContent = state.rtcConnState === "CONNECTED" ? "AUDIO_ONLY (P2P)" : "CONNECTING (P2P)...";
+    img.classList.add("hidden");
+    idle.classList.remove("hidden");
+    idle.textContent = state.rtcConnState === "CONNECTED"
+      ? "🎙️ WebRTC P2P Audio Active (0 Firebase Quota)"
+      : "⏳ Connecting WebRTC P2P Audio...";
+    return;
+  }
+
+  if (state.rtcConnState === "CONNECTING" && state.rtcMode !== "IDLE") {
+    badge.textContent = `${state.rtcMode} (P2P)...`;
+    img.classList.add("hidden");
+    idle.classList.remove("hidden");
+    idle.textContent = `⏳ Connecting WebRTC P2P (${state.rtcMode})...`;
+    return;
+  }
 
   if (!frame) {
     badge.textContent = "IDLE";
@@ -1687,7 +2004,7 @@ function renderLiveStream(frame) {
     return;
   }
 
-  badge.textContent = frame.sourceType || "IDLE";
+  badge.textContent = `${frame.sourceType || "IDLE"} (Backup #2)`;
   const dbVal = Number(frame.micDb || 0);
   $("val-mic-db").textContent = `${dbVal.toFixed(1)} dB`;
   $("bar-mic-db").style.width = `${Math.max(0, Math.min(100, dbVal))}%`;
@@ -1700,7 +2017,7 @@ function renderLiveStream(frame) {
     img.classList.add("hidden");
     idle.classList.remove("hidden");
     idle.textContent = frame.active
-      ? (frame.sourceType === "AUDIO_ONLY" ? "🎙️ Live Audio-Only Stream Active (Click Listen Live Audio above)" : `Waiting for frame (${frame.sourceType})...`)
+      ? (frame.sourceType === "AUDIO_ONLY" ? "🎙️ Backup Audio Stream Active (Click Listen Live Audio above)" : `Waiting for frame (${frame.sourceType})...`)
       : "Stream Idle";
   }
 }
@@ -1735,13 +2052,19 @@ function renderPreRecordedList() {
 
     const top = document.createElement("div");
     top.className = "row-between";
+    const titleWrap = document.createElement("div");
+    titleWrap.className = "row-gap";
     const title = document.createElement("strong");
     title.className = "accent-cyan mono";
     title.textContent = item.mediaType || "MEDIA";
+    const srcPill = document.createElement("span");
+    srcPill.className = `pill-badge mono ${String(item.id || "").startsWith("rtc_") ? "badge-emerald" : "badge-amber"}`;
+    srcPill.textContent = String(item.id || "").startsWith("rtc_") ? "WebRTC P2P" : "Backup #2";
+    titleWrap.append(title, srcPill);
     const timer = document.createElement("span");
     timer.className = `pill-badge mono ${remSec < 120 ? "badge-coral" : "badge-amber"}`;
     timer.textContent = `⏳ ${mm}:${ss}`;
-    top.append(title, timer);
+    top.append(titleWrap, timer);
 
     const meta = document.createElement("div");
     meta.className = "device-meta mono";
@@ -1780,7 +2103,21 @@ function renderPreRecordedList() {
     del.className = "btn btn-danger-outline";
     del.textContent = t.deleteBtn;
     del.onclick = () => {
-      if (dev) deleteDoc(doc(db, "devices", dev.id, "pre_recorded", item.id)).catch((e) => showToast(e.message));
+      if (!dev) return;
+      if (String(item.id || "").startsWith("rtc_")) {
+        state.preRecordedItems = state.preRecordedItems.filter((it) => it.id !== item.id);
+        renderPreRecordedList();
+        return;
+      }
+      const targetRef = String(item.id || "").startsWith("brec_")
+        ? doc(backupDb, "backup_devices", dev.id, "pre_recorded", item.id)
+        : doc(db, "devices", dev.id, "pre_recorded", item.id);
+      deleteDoc(targetRef)
+        .then(() => {
+          state.preRecordedItems = state.preRecordedItems.filter((it) => it.id !== item.id);
+          renderPreRecordedList();
+        })
+        .catch((e) => showToast(e.message));
     };
 
     actions.append(dl, del);
@@ -1950,7 +2287,13 @@ function renderAuditLogs(logs) {
     del.title = "Delete";
     del.textContent = "🗑";
     del.onclick = () => {
-      if (dev) deleteDoc(doc(db, "devices", dev.id, "audit_logs", log.id)).catch((e) => showToast(e.message));
+      if (!dev) return;
+      deleteDoc(doc(db, "devices", dev.id, "audit_logs", log.id))
+        .then(() => {
+          state.auditLogs = state.auditLogs.filter((l) => l.id !== log.id);
+          renderAuditLogs(state.auditLogs);
+        })
+        .catch((e) => showToast(e.message));
     };
     right.append(status, del);
 
@@ -2057,6 +2400,13 @@ async function clearAllSubCollection(subCol) {
         batch.delete(d.ref);
       }
       await batch.commit();
+    }
+    if (subCol === "audit_logs") {
+      state.auditLogs = [];
+      renderAuditLogs([]);
+    } else if (subCol === "pre_recorded") {
+      state.preRecordedItems = [];
+      renderPreRecordedList();
     }
     showToast(state.lang === "BN" ? "সবগুলো এন্ট্রি মুছে ফেলা হয়েছে" : "All entries cleared");
   } catch (err) {
@@ -2442,6 +2792,608 @@ async function unlinkSelectedDevice() {
     });
     selectDevice(null);
     showToast(state.lang === "BN" ? "ডিভাইস সংযোগ বিচ্ছিন্ন হয়েছে" : "Device unlinked");
+  } catch (err) {
+    showToast(formatFirestoreError(err));
+  }
+}
+
+// ---------------- WEBRTC P2P, ONLINE CHECK, AUTO-SYNC & BACKUP MODAL ----------------
+function showBackupFallbackModal(title, message, onConfirm) {
+  state.fallbackModalConfirmFn = onConfirm;
+  const modal = $("backup-fallback-modal");
+  if (!modal) return;
+  $("modal-fallback-title").textContent = title;
+  $("modal-fallback-msg").textContent = message;
+  modal.classList.remove("hidden");
+}
+
+function hideBackupFallbackModal() {
+  state.fallbackModalConfirmFn = null;
+  const modal = $("backup-fallback-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function updateRtcStatusPill() {
+  const pill = $("rtc-status-pill");
+  if (!pill) return;
+  if (state.rtcConnState === "IDLE" || state.rtcMode === "IDLE") {
+    pill.classList.add("hidden");
+    return;
+  }
+  pill.classList.remove("hidden");
+  if (state.rtcConnState === "CONNECTED") {
+    pill.className = "pill-badge badge-emerald mono";
+    pill.textContent = "WebRTC P2P ✓";
+  } else if (state.rtcConnState === "CONNECTING") {
+    pill.className = "pill-badge badge-amber mono";
+    pill.textContent = "WebRTC ⏳";
+  } else {
+    pill.className = "pill-badge badge-coral mono";
+    pill.textContent = "WebRTC Offline";
+  }
+}
+
+function stopWebRtcSession(clearRemoteViews = false) {
+  if (state.rtcTimeoutId) {
+    clearTimeout(state.rtcTimeoutId);
+    state.rtcTimeoutId = null;
+  }
+  if (state.rtcDataTimeoutId) {
+    clearTimeout(state.rtcDataTimeoutId);
+    state.rtcDataTimeoutId = null;
+  }
+  if (state.rtcUnsubSession) {
+    try { state.rtcUnsubSession(); } catch (_) {}
+    state.rtcUnsubSession = null;
+  }
+  const prevDevId = state.rtcDeviceId;
+  const prevSesId = state.rtcSessionId;
+  state.rtcDeviceId = "";
+  state.rtcSessionId = "";
+  state.rtcMode = "IDLE";
+  state.rtcConnState = "IDLE";
+  state.rtcAppliedCandidates.clear();
+  state.rtcSentCandCount = 0;
+  state.rtcPendingTransfers.clear();
+
+  if (state.rtcDc) {
+    try { state.rtcDc.close(); } catch (_) {}
+    state.rtcDc = null;
+  }
+  if (state.rtcPc) {
+    try { state.rtcPc.close(); } catch (_) {}
+    state.rtcPc = null;
+  }
+  const vid = $("live-webrtc-video");
+  if (vid) {
+    vid.srcObject = null;
+    vid.classList.add("hidden");
+  }
+  const aud = $("live-webrtc-audio");
+  if (aud) {
+    aud.srcObject = null;
+  }
+  if (clearRemoteViews) {
+    const img = $("live-frame-img");
+    if (img) {
+      img.classList.add("hidden");
+      img.removeAttribute("src");
+    }
+    const idle = $("live-idle-text");
+    if (idle) {
+      idle.classList.remove("hidden");
+      idle.textContent = "Stream Idle";
+    }
+  }
+  if (prevDevId && prevSesId && !isInQuotaCooldown()) {
+    deleteDoc(doc(db, "devices", prevDevId, "rtc_sessions", prevSesId)).catch(() => {});
+  }
+  updateRtcStatusPill();
+}
+
+function handleWebRtcDataMessage(text) {
+  try {
+    const json = JSON.parse(text);
+    const dev = getSelectedDevice();
+    switch (json.kind) {
+      case "SCREENSHOT_FRAME": {
+        if (json.b64) {
+          if (state.rtcTimeoutId) {
+            clearTimeout(state.rtcTimeoutId);
+            state.rtcTimeoutId = null;
+          }
+          state.rtcConnState = "CONNECTED";
+          const img = $("live-frame-img");
+          const vid = $("live-webrtc-video");
+          const idle = $("live-idle-text");
+          if (vid) vid.classList.add("hidden");
+          if (img) {
+            img.src = `data:image/jpeg;base64,${json.b64}`;
+            img.classList.remove("hidden");
+          }
+          if (idle) idle.classList.add("hidden");
+          $("live-source-badge").textContent = "SCREENSHOT_VIEW (P2P)";
+          updateRtcStatusPill();
+        }
+        break;
+      }
+      case "HIGHLIGHT_FRAME": {
+        if (json.b64) {
+          if (state.rtcDataTimeoutId) {
+            clearTimeout(state.rtcDataTimeoutId);
+            state.rtcDataTimeoutId = null;
+          }
+          const bgImg = $("highlight-bg-img");
+          if (bgImg) {
+            bgImg.src = `data:image/jpeg;base64,${json.b64}`;
+            bgImg.classList.remove("hidden");
+          }
+          showToast(state.lang === "BN" ? "✓ WebRTC দিয়ে স্ক্রিনশট পাওয়া গেছে" : "✓ Highlight screenshot received via WebRTC P2P");
+        }
+        break;
+      }
+      case "PRE_REC_START": {
+        const total = Math.max(1, Math.min(250, Number(json.totalChunks || 1)));
+        state.rtcPendingTransfers.set(json.id, {
+          id: json.id,
+          mediaType: json.mediaType || "SCREENSHOT",
+          mimeType: json.mimeType || "image/jpeg",
+          totalChunks: total,
+          sizeBytes: Number(json.sizeBytes || 0),
+          durationMs: Number(json.durationMs || 0),
+          chunks: new Array(total).fill(null)
+        });
+        break;
+      }
+      case "PRE_REC_CHUNK": {
+        const tr = state.rtcPendingTransfers.get(json.id);
+        if (!tr) break;
+        const idx = Number(json.idx);
+        if (idx >= 0 && idx < tr.totalChunks) {
+          tr.chunks[idx] = String(json.data || "");
+        }
+        if (tr.chunks.every((c) => c !== null)) {
+          state.rtcPendingTransfers.delete(tr.id);
+          if (state.rtcDataTimeoutId) {
+            clearTimeout(state.rtcDataTimeoutId);
+            state.rtcDataTimeoutId = null;
+          }
+          const b64 = tr.chunks.join("");
+          const newItem = {
+            id: `rtc_${tr.id}`,
+            ownerUid: dev?.ownerUid || "",
+            adminUid: state.user?.uid || "",
+            mediaType: tr.mediaType,
+            mimeType: tr.mimeType,
+            dataBase64: b64,
+            sizeBytes: tr.sizeBytes,
+            durationMs: tr.durationMs,
+            expiresAtMs: Date.now() + 10 * 60 * 1000,
+            createdLocalMs: Date.now()
+          };
+          state.preRecordedItems = [newItem, ...state.preRecordedItems.filter((it) => it.id !== newItem.id)];
+          renderPreRecordedList();
+          showToast(state.lang === "BN" ? `✓ WebRTC P2P দিয়ে ${tr.mediaType} পাওয়া গেছে (০ কোটা)` : `✓ Received ${tr.mediaType} via WebRTC P2P`);
+        }
+        break;
+      }
+    }
+  } catch (_) {}
+}
+
+function attachWebRtcDataChannel(dc, sessionId) {
+  state.rtcDc = dc;
+  dc.onopen = () => {
+    if (state.rtcSessionId !== sessionId) return;
+    if (state.rtcTimeoutId) {
+      clearTimeout(state.rtcTimeoutId);
+      state.rtcTimeoutId = null;
+    }
+    state.rtcConnState = "CONNECTED";
+    updateRtcStatusPill();
+    if (state.activeTab === "LIVE_VIEW") renderLiveStream(null);
+  };
+  dc.onmessage = (ev) => {
+    if (typeof ev.data === "string") {
+      handleWebRtcDataMessage(ev.data);
+    }
+  };
+}
+
+async function startWebRtcSession({
+  device,
+  mode,
+  fps = Number(device?.streamFps || 10),
+  qualityPct = Number(device?.streamQualityPct || 55),
+  bitrateKbps = Number(device?.streamBitrateKbps || 500),
+  useFront = false,
+  onTimeoutOrFail
+}) {
+  stopWebRtcSession(false);
+  const sessionId = genId("rtc");
+  state.rtcDeviceId = device.id;
+  state.rtcSessionId = sessionId;
+  state.rtcMode = mode;
+  state.rtcConnState = "CONNECTING";
+  state.rtcAppliedCandidates.clear();
+  state.rtcSentCandCount = 0;
+  updateRtcStatusPill();
+
+  const pc = new RTCPeerConnection({
+    iceServers: [
+      {
+        urls: [
+          "stun:stun.l.google.com:19302",
+          "stun:stun1.l.google.com:19302",
+          "stun:stun2.l.google.com:19302",
+          "stun:stun3.l.google.com:19302"
+        ]
+      }
+    ]
+  });
+  state.rtcPc = pc;
+
+  const dc = pc.createDataChannel("atr_data", { ordered: true });
+  attachWebRtcDataChannel(dc, sessionId);
+  pc.ondatachannel = (ev) => {
+    if (ev.channel) attachWebRtcDataChannel(ev.channel, sessionId);
+  };
+
+  const needVideo = ["CAMERA_BACK", "CAMERA_FRONT", "SCREEN"].includes(mode);
+  const needAudio = ["CAMERA_BACK", "CAMERA_FRONT", "SCREEN", "AUDIO_ONLY"].includes(mode);
+  if (needVideo) pc.addTransceiver("video", { direction: "recvonly" });
+  if (needAudio) pc.addTransceiver("audio", { direction: "recvonly" });
+
+  let resolveSessionDoc = null;
+  const sessionDocReady = new Promise((r) => { resolveSessionDoc = r; });
+  const pendingIceRemote = [];
+  let remoteDescSet = false;
+
+  pc.onicecandidate = async (ev) => {
+    if (!ev.candidate || state.rtcSessionId !== sessionId || state.rtcSentCandCount >= 45) return;
+    state.rtcSentCandCount++;
+    const candJson = JSON.stringify({
+      sdpMid: ev.candidate.sdpMid ?? "0",
+      sdpMLineIndex: ev.candidate.sdpMLineIndex ?? 0,
+      candidate: ev.candidate.candidate
+    });
+    await sessionDocReady;
+    if (state.rtcSessionId !== sessionId) return;
+    updateDoc(doc(db, "devices", device.id, "rtc_sessions", sessionId), {
+      adminCandidates: arrayUnion(candJson),
+      updatedAt: serverTimestamp()
+    }).catch(() => {});
+  };
+
+  pc.ontrack = (ev) => {
+    if (state.rtcSessionId !== sessionId) return;
+    const track = ev.track;
+    if (track.kind === "video") {
+      const vid = $("live-webrtc-video");
+      if (vid) {
+        vid.srcObject = new MediaStream([track]);
+        vid.classList.remove("hidden");
+        vid.play().catch(() => {});
+      }
+      state.rtcConnState = "CONNECTED";
+      if (state.rtcTimeoutId) {
+        clearTimeout(state.rtcTimeoutId);
+        state.rtcTimeoutId = null;
+      }
+      renderLiveStream(null);
+    } else if (track.kind === "audio") {
+      const aud = $("live-webrtc-audio");
+      if (aud) {
+        aud.srcObject = new MediaStream([track]);
+        aud.muted = !state.listenLiveAudio;
+        if (state.listenLiveAudio) aud.play().catch(() => {});
+      }
+      if (mode === "AUDIO_ONLY") {
+        state.rtcConnState = "CONNECTED";
+        if (state.rtcTimeoutId) {
+          clearTimeout(state.rtcTimeoutId);
+          state.rtcTimeoutId = null;
+        }
+        renderLiveStream(null);
+      }
+    }
+  };
+
+  pc.oniceconnectionstatechange = () => {
+    if (state.rtcSessionId !== sessionId) return;
+    if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+      if (state.rtcTimeoutId) {
+        clearTimeout(state.rtcTimeoutId);
+        state.rtcTimeoutId = null;
+      }
+      state.rtcConnState = "CONNECTED";
+      updateRtcStatusPill();
+    } else if (pc.iceConnectionState === "failed") {
+      if (state.rtcConnState !== "CONNECTED") {
+        if (state.rtcTimeoutId) {
+          clearTimeout(state.rtcTimeoutId);
+          state.rtcTimeoutId = null;
+        }
+        state.rtcConnState = "FAILED";
+        updateRtcStatusPill();
+        if (onTimeoutOrFail) onTimeoutOrFail();
+      }
+    }
+  };
+
+  try {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await setDoc(doc(db, "devices", device.id, "rtc_sessions", sessionId), {
+      ownerUid: device.ownerUid,
+      adminUid: state.user.uid,
+      mode,
+      status: "OFFERING",
+      offerSdp: String(offer.sdp || "").slice(0, 32000),
+      answerSdp: "",
+      adminCandidates: [],
+      receiverCandidates: [],
+      fps: Number(fps) || 1.0,
+      qualityPct: Math.max(10, Math.min(95, Math.round(Number(qualityPct) || 55))),
+      bitrateKbps: Math.max(30, Math.min(5000, Math.round(Number(bitrateKbps) || 500))),
+      useFront: Boolean(useFront),
+      expiresAtMs: Date.now() + 10 * 60 * 1000,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    resolveSessionDoc();
+
+    state.rtcUnsubSession = onSnapshot(doc(db, "devices", device.id, "rtc_sessions", sessionId), async (snap) => {
+      if (!snap.exists() || state.rtcSessionId !== sessionId) return;
+      const data = snap.data();
+      if (!remoteDescSet && data.answerSdp) {
+        remoteDescSet = true;
+        try {
+          await pc.setRemoteDescription({ type: "answer", sdp: data.answerSdp });
+          while (pendingIceRemote.length > 0) {
+            const c = pendingIceRemote.shift();
+            pc.addIceCandidate(c).catch(() => {});
+          }
+        } catch (_) {}
+      }
+      const recCands = Array.isArray(data.receiverCandidates) ? data.receiverCandidates : [];
+      for (const cStr of recCands) {
+        if (state.rtcAppliedCandidates.has(cStr)) continue;
+        state.rtcAppliedCandidates.add(cStr);
+        try {
+          const parsed = JSON.parse(cStr);
+          const iceCand = new RTCIceCandidate({
+            sdpMid: parsed.sdpMid,
+            sdpMLineIndex: Number(parsed.sdpMLineIndex ?? 0),
+            candidate: parsed.candidate
+          });
+          if (remoteDescSet) pc.addIceCandidate(iceCand).catch(() => {});
+          else pendingIceRemote.push(iceCand);
+        } catch (_) {}
+      }
+    });
+  } catch (_) {
+    resolveSessionDoc();
+    state.rtcConnState = "FAILED";
+    updateRtcStatusPill();
+    if (onTimeoutOrFail) onTimeoutOrFail();
+    return sessionId;
+  }
+
+  state.rtcTimeoutId = setTimeout(() => {
+    if (state.rtcSessionId === sessionId && state.rtcConnState === "CONNECTING") {
+      state.rtcConnState = "TIMEOUT";
+      updateRtcStatusPill();
+      if (onTimeoutOrFail) onTimeoutOrFail();
+    }
+  }, 14000);
+
+  return sessionId;
+}
+
+function startWebRtcLiveFlow(mode, { useFront = false, fps = null, qualityPct = null, bitrateKbps = null } = {}) {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return;
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return;
+  }
+  state.useBackupLiveDeviceId = null;
+  clearTabStreamListeners();
+
+  const finalFps = Number(fps ?? dev.streamFps ?? 1.0);
+  const finalQual = Math.round(Number(qualityPct ?? dev.streamQualityPct ?? 35));
+  const finalKbps = Math.round(Number(bitrateKbps ?? dev.streamBitrateKbps ?? 250));
+
+  let cmdType = "REQUEST_SCREEN_SHARE";
+  let cmdStream = "SCREEN";
+  if (mode === "SCREENSHOT_VIEW") {
+    cmdType = "REQUEST_SCREEN_SHARE";
+    cmdStream = "SCREENSHOT_VIEW";
+  } else if (mode === "CAMERA_FRONT") {
+    cmdType = "REQUEST_CAMERA_PREVIEW";
+    cmdStream = "FRONT";
+  } else if (mode === "CAMERA_BACK") {
+    cmdType = "REQUEST_CAMERA_PREVIEW";
+    cmdStream = "BACK";
+  } else if (mode === "AUDIO_ONLY") {
+    cmdType = "START_AUDIO_LIVE";
+    cmdStream = "AUDIO_ONLY";
+  }
+
+  const triggerBackupLive = async () => {
+    const okAuth = await ensureBackupSignedInInteractive();
+    if (!okAuth) return;
+    stopWebRtcSession(false);
+    state.useBackupLiveDeviceId = dev.id;
+    syncActiveTabResources(dev.id);
+    await sendCommand(cmdType, {
+      stream: cmdStream,
+      intValue: finalQual,
+      boolValue: true,
+      textValue: "BACKUP_FB",
+      xPct: finalFps,
+      yPct: finalKbps
+    });
+  };
+
+  startWebRtcSession({
+    device: dev,
+    mode,
+    fps: finalFps,
+    qualityPct: finalQual,
+    bitrateKbps: finalKbps,
+    useFront,
+    onTimeoutOrFail: () => {
+      const bn = state.lang === "BN";
+      showBackupFallbackModal(
+        bn ? "WebRTC কানেক্ট করা যায়নি" : "WebRTC Connection Failed",
+        bn
+          ? "WebRTC P2P দিয়ে কানেক্ট করা যায়নি। ব্যাকআপ Firebase (#2) ব্যবহার করবেন?"
+          : "Could not connect via WebRTC P2P. Use Backup Firebase (#2) instead?",
+        triggerBackupLive
+      );
+    }
+  }).then((sessionId) => {
+    renderLiveStream(null);
+    sendCommand(cmdType, {
+      stream: cmdStream,
+      intValue: finalQual,
+      boolValue: true,
+      textValue: `RTC:${sessionId}`,
+      xPct: finalFps,
+      yPct: finalKbps
+    });
+  });
+}
+
+function triggerCaptureWebRtcFirst(type, stream) {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return;
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return;
+  }
+  const bn = state.lang === "BN";
+  const backupStream = stream ? `${stream}_RETRY_BACKUP` : "RETRY_BACKUP";
+
+  const triggerBackupCapture = async () => {
+    const okAuth = await ensureBackupSignedInInteractive();
+    if (!okAuth) return;
+    if (stream === "HIGHLIGHT") {
+      state.useBackupHighlightDeviceId = dev.id;
+      syncActiveTabResources(dev.id);
+    }
+    await sendCommand(type, {
+      stream: backupStream,
+      boolValue: true,
+      textValue: "BACKUP_FB"
+    });
+    if (stream !== "HIGHLIGHT") {
+      setTimeout(() => {
+        if (state.selectedDeviceId === dev.id && state.activeTab === "PRE_RECORDED") {
+          loadPreRecordedOnce(dev.id);
+        }
+      }, 3800);
+    }
+  };
+
+  const askFallback = () => {
+    showBackupFallbackModal(
+      bn ? "WebRTC কানেক্ট করা যায়নি" : "WebRTC Connection Failed",
+      bn
+        ? "WebRTC দিয়ে ফাইল আনা যায়নি। ব্যাকআপ Firebase (#2) ব্যবহার করবেন?"
+        : "Could not transfer via WebRTC P2P. Use Backup Firebase (#2) instead?",
+      triggerBackupCapture
+    );
+  };
+
+  if (state.rtcDc && state.rtcDc.readyState === "open" && state.rtcDeviceId === dev.id) {
+    if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
+    state.rtcDataTimeoutId = setTimeout(askFallback, 14000);
+    sendCommand(type, { stream, boolValue: true, textValue: "RTC:" });
+    return;
+  }
+
+  startWebRtcSession({
+    device: dev,
+    mode: "DATA_ONLY",
+    fps: 1.0,
+    qualityPct: 55,
+    bitrateKbps: 250,
+    useFront: false,
+    onTimeoutOrFail: () => {
+      if (state.rtcDataTimeoutId) {
+        clearTimeout(state.rtcDataTimeoutId);
+        state.rtcDataTimeoutId = null;
+      }
+      askFallback();
+    }
+  }).then((sessionId) => {
+    if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
+    state.rtcDataTimeoutId = setTimeout(() => {
+      if (state.rtcMode === "DATA_ONLY") stopWebRtcSession(false);
+      askFallback();
+    }, 14000);
+    sendCommand(type, { stream, boolValue: true, textValue: `RTC:${sessionId}` });
+  });
+}
+
+async function pingAllDevicesOnlineCheck() {
+  if (!state.user || state.devices.length === 0 || state.onlineCheckInProgress) return;
+  state.onlineCheckInProgress = true;
+  applyTranslations();
+
+  const baselines = new Map();
+  for (const dev of state.devices) {
+    baselines.set(dev.id, getHeartbeatMs(dev));
+    if (!dev.commandsFrozen) {
+      sendCommandToSpecificDevice(dev, "REQUEST_SYNC", { stream: "ONLINE_PING", boolValue: false }).catch(() => {});
+    }
+  }
+  state.pingBaselines = baselines;
+
+  setTimeout(() => {
+    const newOffline = new Set();
+    let onlineCount = 0;
+    for (const dev of state.devices) {
+      const base = baselines.get(dev.id) ?? 0;
+      if (dev.online === true && getHeartbeatMs(dev) > base) {
+        onlineCount++;
+      } else {
+        newOffline.add(dev.id);
+      }
+    }
+    state.pingOfflineSet = newOffline;
+    state.onlineCheckInProgress = false;
+    applyTranslations();
+    showToast(
+      state.lang === "BN"
+        ? `অনলাইন চেক সম্পন্ন: ${onlineCount} টি অনলাইন, ${newOffline.size} টি সাড়া দেয়নি (অফলাইন)`
+        : `Online check complete: ${onlineCount} online, ${newOffline.size} offline`
+    );
+  }, 12000);
+}
+
+async function setDeviceAutoSyncMode(mode) {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return;
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return;
+  }
+  const normalized = mode === "EVERY_10_MIN" ? "EVERY_10_MIN" : "NEVER";
+  try {
+    await updateDoc(doc(db, "devices", dev.id), {
+      autoSyncMode: normalized,
+      updatedAt: serverTimestamp()
+    });
+    await sendCommand("SET_AUTO_SYNC_MODE", { stream: normalized, silentToast: true });
+    showToast(
+      state.lang === "BN"
+        ? (normalized === "NEVER" ? "অটো-সিঙ্ক বন্ধ ('কখনোই না' — ০ কোটা)" : "অটো-সিঙ্ক চালু: প্রতি ১০ মিনিটে")
+        : `Auto-sync mode set to ${normalized}`
+    );
   } catch (err) {
     showToast(formatFirestoreError(err));
   }
@@ -2842,6 +3794,7 @@ async function deleteHistoryVersion(ver) {
         await deleteDoc(doc(db, "app_releases", state.user.uid)).catch(() => {});
       }
     }
+    await loadReleaseHistoryOnce(state.user.uid);
     showToast(isBn ? `v${ver.versionName} ডিলিট করা হয়েছে` : `Deleted v${ver.versionName}`);
   } catch (err) {
     showToast(err.message);
@@ -2993,6 +3946,7 @@ async function publishAppReleaseFromWeb() {
       });
     }
 
+    await loadReleaseHistoryOnce(state.user.uid);
     clearPickedApk();
     showToast(isBn ? `✓ v${versionName} (Code ${versionCode}) আপলোড ও সেভ সম্পন্ন!` : `✓ Uploaded & saved v${versionName}!`);
   } catch (err) {
@@ -3086,8 +4040,17 @@ function bindEvents() {
   $("btn-google-redirect").onclick = () => handleSignIn(true);
   $("btn-signout").onclick = async () => {
     clearAllListeners();
+    state.googleIdToken = "";
+    sessionStorage.removeItem("atr_google_id_token");
+    await signOut(backupAuth).catch(() => {});
     await signOut(auth);
   };
+  if ($("btn-backup-auth")) {
+    $("btn-backup-auth").onclick = () => ensureBackupSignedInInteractive();
+  }
+  if ($("btn-online-check-sync")) {
+    $("btn-online-check-sync").onclick = pingAllDevicesOnlineCheck;
+  }
 
   $("btn-generate-code").onclick = generatePairingCode;
   $("btn-copy-code").onclick = async () => {
@@ -3107,6 +4070,7 @@ function bindEvents() {
       state.activeTab = btn.dataset.tab;
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${state.activeTab}`));
+      syncActiveTabResources(state.selectedDeviceId);
     };
   });
 
@@ -3117,7 +4081,14 @@ function bindEvents() {
     const dev = getSelectedDevice();
     if (dev) sendCommand(dev.sirenActive ? "STOP_SIREN" : "START_SIREN", { boolValue: !dev.sirenActive });
   };
-  $("act-sync").onclick = () => sendCommand("REQUEST_SYNC");
+  $("act-sync").onclick = () => sendCommand("REQUEST_SYNC", { stream: "FULL" });
+
+  document.querySelectorAll(".autosync-btn").forEach((btn) => {
+    btn.onclick = () => setDeviceAutoSyncMode(btn.dataset.autosync);
+  });
+  document.querySelectorAll("[data-gsync]").forEach((btn) => {
+    btn.onclick = () => sendCommand("REQUEST_SYNC", { stream: btn.dataset.gsync, boolValue: true });
+  });
 
   $("act-wifi").onclick = () => {
     const dev = getSelectedDevice();
@@ -3155,7 +4126,7 @@ function bindEvents() {
 
   $("btn-lost-mode").onclick = toggleLostMode;
 
-  $("btn-highlight-shot-sync").onclick = () => sendCommand("CAPTURE_SCREENSHOT", { stream: "HIGHLIGHT", boolValue: true });
+  $("btn-highlight-shot-sync").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_SCREENSHOT", "HIGHLIGHT");
   $("highlight-touchpad").onclick = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
@@ -3171,7 +4142,7 @@ function bindEvents() {
     sendCommand("CLEAR_HIGHLIGHT", { boolValue: false });
   };
 
-  // Live View & Live Audio Playback + Recording
+  // Live View & Live Audio Playback + WebRTC + Screenshot View
   $("btn-toggle-live-audio").onclick = () => {
     state.listenLiveAudio = !state.listenLiveAudio;
     if (state.listenLiveAudio) {
@@ -3181,23 +4152,82 @@ function bindEvents() {
       }
       state.audioCtx.resume();
     }
+    const rtcAud = $("live-webrtc-audio");
+    if (rtcAud) {
+      rtcAud.muted = !state.listenLiveAudio;
+      if (state.listenLiveAudio && rtcAud.srcObject) {
+        rtcAud.play().catch(() => {});
+      }
+    }
     const t = STRINGS[state.lang] || STRINGS.BN;
     $("btn-toggle-live-audio").textContent = state.listenLiveAudio ? t.muteLiveAudio : t.listenLiveAudio;
   };
-  $("btn-req-screen").onclick = () => sendCommand("REQUEST_SCREEN_SHARE", { stream: "SCREEN", boolValue: true });
-  $("btn-stop-stream").onclick = () => sendCommand("STOP_SCREEN_SHARE", { boolValue: false });
-  $("btn-cam-back").onclick = () => sendCommand("REQUEST_CAMERA_PREVIEW", { stream: "BACK", boolValue: true });
-  $("btn-cam-front").onclick = () => sendCommand("REQUEST_CAMERA_PREVIEW", { stream: "FRONT", boolValue: true });
+  $("btn-req-screen").onclick = () => startWebRtcLiveFlow("SCREEN", { useFront: false });
+  $("btn-stop-stream").onclick = () => {
+    stopWebRtcSession(true);
+    state.useBackupLiveDeviceId = null;
+    clearTabStreamListeners();
+    sendCommand("STOP_SCREEN_SHARE", { boolValue: false });
+    renderLiveStream(null);
+  };
+  $("btn-cam-back").onclick = () => startWebRtcLiveFlow("CAMERA_BACK", { useFront: false });
+  $("btn-cam-front").onclick = () => startWebRtcLiveFlow("CAMERA_FRONT", { useFront: true });
   $("btn-audio-only-live").onclick = () => {
     const badge = $("live-source-badge").textContent;
-    if (badge === "AUDIO_ONLY") sendCommand("STOP_AUDIO_LIVE", { boolValue: false });
-    else sendCommand("START_AUDIO_LIVE", { stream: "AUDIO_ONLY", boolValue: true });
+    if (badge.includes("AUDIO_ONLY") || state.rtcMode === "AUDIO_ONLY") {
+      stopWebRtcSession(true);
+      state.useBackupLiveDeviceId = null;
+      clearTabStreamListeners();
+      sendCommand("STOP_AUDIO_LIVE", { boolValue: false });
+      renderLiveStream(null);
+    } else {
+      startWebRtcLiveFlow("AUDIO_ONLY", { useFront: false });
+    }
   };
   $("btn-live-record-clip").onclick = () => {
     const dev = getSelectedDevice();
     if (!dev) return;
-    sendCommand(dev.audioRecordingActive ? "STOP_AUDIO_RECORD" : "START_AUDIO_RECORD", { boolValue: !dev.audioRecordingActive });
+    if (dev.audioRecordingActive) {
+      triggerCaptureWebRtcFirst("STOP_AUDIO_RECORD", "");
+    } else {
+      sendCommand("START_AUDIO_RECORD", { boolValue: true });
+    }
   };
+
+  if ($("btn-screenshot-view")) {
+    $("btn-screenshot-view").onclick = () => {
+      startWebRtcLiveFlow("SCREENSHOT_VIEW", {
+        fps: state.ssFps,
+        qualityPct: state.ssQuality,
+        bitrateKbps: 250
+      });
+    };
+  }
+  const pushScreenshotViewParams = () => {
+    if (state.rtcDc && state.rtcDc.readyState === "open") {
+      try {
+        state.rtcDc.send(JSON.stringify({
+          kind: "SCREENSHOT_PARAMS",
+          fps: state.ssFps,
+          quality: state.ssQuality
+        }));
+      } catch (_) {}
+    }
+  };
+  if ($("slider-ss-fps")) {
+    $("slider-ss-fps").oninput = (e) => {
+      state.ssFps = Number(e.target.value);
+      $("val-ss-fps").textContent = `${state.ssFps.toFixed(1)} fps`;
+    };
+    $("slider-ss-fps").onchange = pushScreenshotViewParams;
+  }
+  if ($("slider-ss-quality")) {
+    $("slider-ss-quality").oninput = (e) => {
+      state.ssQuality = Math.round(Number(e.target.value));
+      $("val-ss-quality").textContent = `${state.ssQuality}%`;
+    };
+    $("slider-ss-quality").onchange = pushScreenshotViewParams;
+  }
 
   // Stream Quality Profiles & Sliders
   document.querySelectorAll(".profile-btn").forEach((btn) => {
@@ -3230,15 +4260,30 @@ function bindEvents() {
   $("slider-stream-bitrate").oninput = (e) => { $("val-stream-bitrate").textContent = `${e.target.value} kbps`; };
   $("slider-stream-bitrate").onchange = pushCustomStream;
 
-  // Pre-Recorded Captures
-  $("btn-prerec-screenshot").onclick = () => sendCommand("CAPTURE_SCREENSHOT", { stream: "PRE_RECORDED", boolValue: true });
-  $("btn-prerec-cam-back").onclick = () => sendCommand("CAPTURE_PHOTO", { stream: "BACK", boolValue: true });
-  $("btn-prerec-cam-front").onclick = () => sendCommand("CAPTURE_PHOTO", { stream: "FRONT", boolValue: true });
+  // Pre-Recorded Captures (WebRTC P2P First -> Explicit Modal Backup #2 Fallback)
+  $("btn-prerec-screenshot").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_SCREENSHOT", "PRE_RECORDED");
+  $("btn-prerec-cam-back").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_PHOTO", "BACK");
+  $("btn-prerec-cam-front").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_PHOTO", "FRONT");
   $("btn-prerec-audio").onclick = () => {
     const dev = getSelectedDevice();
     if (!dev) return;
-    sendCommand(dev.audioRecordingActive ? "STOP_AUDIO_RECORD" : "START_AUDIO_RECORD", { boolValue: !dev.audioRecordingActive });
+    if (dev.audioRecordingActive) {
+      triggerCaptureWebRtcFirst("STOP_AUDIO_RECORD", "");
+    } else {
+      sendCommand("START_AUDIO_RECORD", { boolValue: true });
+    }
   };
+
+  // Backup Fallback Modal Buttons
+  if ($("btn-fallback-no")) $("btn-fallback-no").onclick = hideBackupFallbackModal;
+  if ($("modal-fallback-backdrop")) $("modal-fallback-backdrop").onclick = hideBackupFallbackModal;
+  if ($("btn-fallback-yes")) {
+    $("btn-fallback-yes").onclick = () => {
+      const fn = state.fallbackModalConfirmFn;
+      hideBackupFallbackModal();
+      if (typeof fn === "function") fn();
+    };
+  }
 
   // Location
   $("btn-refresh-location").onclick = () => sendCommand("REQUEST_LOCATION", { boolValue: true });
@@ -3282,6 +4327,43 @@ function bindEvents() {
   $("btn-unlink-device").onclick = unlinkSelectedDevice;
   $("btn-clear-cmds").onclick = () => clearAllSubCollection("commands");
   $("btn-clear-logs").onclick = () => clearAllSubCollection("audit_logs");
+  if ($("btn-refresh-prerec")) {
+    $("btn-refresh-prerec").onclick = async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      await loadPreRecordedOnce(dev.id);
+      if (isDeviceOnline(dev) && !dev.commandsFrozen) {
+        await sendCommand("REQUEST_SYNC", { stream: "STORAGE", silentToast: true });
+      }
+      showToast(state.lang === "BN" ? "প্রি-রেকর্ডড তালিকা রিফ্রেশ হয়েছে" : "Pre-recorded list refreshed");
+    };
+  }
+  if ($("btn-refresh-usage")) {
+    $("btn-refresh-usage").onclick = async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      await loadDailyUsageOnce(dev.id);
+      showToast(state.lang === "BN" ? "ডেটা ও অ্যাপ ব্যবহার রিফ্রেশ হয়েছে" : "Usage stats refreshed");
+    };
+  }
+  if ($("btn-sync-14d-history")) {
+    $("btn-sync-14d-history").onclick = async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      await sendCommand("REQUEST_SYNC", { stream: "USAGE_HISTORY", boolValue: true });
+      setTimeout(() => {
+        if (state.selectedDeviceId === dev.id) loadDailyUsageOnce(dev.id);
+      }, 4500);
+    };
+  }
+  if ($("btn-refresh-logs")) {
+    $("btn-refresh-logs").onclick = async () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      await loadAuditLogsOnce(dev.id);
+      showToast(state.lang === "BN" ? "অডিট লগ রিফ্রেশ হয়েছে" : "Audit logs refreshed");
+    };
+  }
 
   // Slide-over Updater Drawer (Three-Bar Menu)
   const openUpdaterDrawer = () => {
@@ -3290,6 +4372,7 @@ function bindEvents() {
     overlay.classList.remove("hidden");
     overlay.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
+    if (state.user) loadReleaseHistoryOnce(state.user.uid);
   };
   const closeUpdaterDrawer = () => {
     const overlay = $("updater-drawer-overlay");
@@ -3394,8 +4477,11 @@ setInterval(() => {
     let changed = false;
     state.preRecordedItems = state.preRecordedItems.filter((it) => {
       if (it.expiresAtMs && it.expiresAtMs <= now) {
-        if (!isInQuotaCooldown()) {
-          deleteDoc(doc(db, "devices", state.selectedDeviceId, "pre_recorded", it.id)).catch((e) => formatFirestoreError(e));
+        if (!String(it.id || "").startsWith("rtc_") && !isInQuotaCooldown()) {
+          const targetRef = String(it.id || "").startsWith("brec_")
+            ? doc(backupDb, "backup_devices", state.selectedDeviceId, "pre_recorded", it.id)
+            : doc(db, "devices", state.selectedDeviceId, "pre_recorded", it.id);
+          deleteDoc(targetRef).catch((e) => formatFirestoreError(e));
         }
         changed = true;
         return false;
@@ -3412,8 +4498,24 @@ setInterval(() => {
 bindEvents();
 applyTranslations();
 
-getRedirectResult(auth).catch((err) => {
-  if (err?.code) showAuthError(err);
+getRedirectResult(auth)
+  .then((res) => {
+    if (res) {
+      const cred = GoogleAuthProvider.credentialFromResult(res);
+      if (cred?.idToken) {
+        state.googleIdToken = cred.idToken;
+        sessionStorage.setItem("atr_google_id_token", cred.idToken);
+        syncBackupSignInWithToken(cred.idToken);
+      }
+    }
+  })
+  .catch((err) => {
+    if (err?.code) showAuthError(err);
+  });
+
+onAuthStateChanged(backupAuth, (bUser) => {
+  state.backupUser = bUser;
+  updateBackupAuthButton();
 });
 
 onAuthStateChanged(auth, (user) => {
@@ -3422,6 +4524,10 @@ onAuthStateChanged(auth, (user) => {
     $("auth-view").classList.add("hidden");
     $("admin-view").classList.remove("hidden");
     $("nav-admin-email").textContent = user.email || user.uid;
+    updateBackupAuthButton();
+    if (state.googleIdToken && !backupAuth.currentUser) {
+      syncBackupSignInWithToken(state.googleIdToken);
+    }
     subscribeAdminDevices(user);
     if (state.selectedDeviceId) {
       subscribeSelectedDeviceStreams(state.selectedDeviceId);
@@ -3429,6 +4535,7 @@ onAuthStateChanged(auth, (user) => {
   } else {
     clearAllListeners();
     state.devices = [];
+    updateBackupAuthButton();
     $("admin-view").classList.add("hidden");
     $("auth-view").classList.remove("hidden");
   }
