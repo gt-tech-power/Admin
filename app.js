@@ -149,6 +149,10 @@ const STRINGS = {
     statusPendingOn: "পেন্ডিং অন...",
     statusPendingOff: "পেন্ডিং অফ...",
     statusChecking: "চেক হচ্ছে...",
+    statusStillPlaying: "স্টিল প্লেইং",
+    statusPendingCancelOn: "পেন্ডিং অন (বাতিল)",
+    statusPendingCancelOff: "পেন্ডিং বন্ধ (বাতিল)",
+    statusCancelling: "বাতিল হচ্ছে...",
     connectivityOsNote: "নোট: Android 10+/13+ নিরাপত্তার কারণে ব্যাকগ্রাউন্ড সাইলেন্ট টগল ব্লক থাকলে রিসিভার ফোনে ইন্টারনেট/ব্লুটুথ প্যানেল ওপেন ও নোটিফিকেশন পাঠানো হবে।",
     volMedia: "মিডিয়া ভলিউম",
     volRing: "রিংটোন ভলিউম",
@@ -336,6 +340,10 @@ const STRINGS = {
     statusPendingOn: "Pending ON...",
     statusPendingOff: "Pending OFF...",
     statusChecking: "Checking...",
+    statusStillPlaying: "Still Playing",
+    statusPendingCancelOn: "Pending ON (Cancel)",
+    statusPendingCancelOff: "Pending OFF (Cancel)",
+    statusCancelling: "Cancelling...",
     connectivityOsNote: "Note: Where Android 10+/13+ restricts silent background radio toggles, ShieldSync opens/notifies the OS Internet or Bluetooth panel on the Receiver.",
     volMedia: "Media Volume",
     volRing: "Ring Volume",
@@ -462,6 +470,8 @@ const state = {
   recentCommands: [],
   pendingFlashlightMap: new Map(),
   flashlightOverrideMap: new Map(),
+  pendingSirenMap: new Map(),
+  sirenOverrideMap: new Map(),
   pairingCode: null,
   pairingTimerInterval: null,
   appRelease: null,
@@ -987,6 +997,7 @@ function clearAllListeners() {
     state.unsubReleaseHistory = null;
   }
   clearAllPendingFlashlights();
+  clearAllPendingSirens();
   state.recentCommands = [];
   state.auditLogs = [];
   state.loadedTabs.clear();
@@ -1062,6 +1073,7 @@ function subscribeAdminDevices(user) {
       }
 
       reconcileFlashlightConfirmation();
+      reconcileSirenConfirmation();
       $("device-count-badge").textContent = String(state.devices.length);
 
       if (state.selectedDeviceId && !state.devices.some((d) => d.id === state.selectedDeviceId)) {
@@ -1237,6 +1249,7 @@ function subscribeSelectedDeviceStreams(deviceId) {
         .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
       state.recentCommands = sorted;
       reconcileFlashlightConfirmation();
+      reconcileSirenConfirmation();
       renderRecentCommands(sorted.slice(0, 10));
       renderSelectedDeviceDetails();
     }
@@ -1691,8 +1704,22 @@ function renderSelectedDeviceDetails() {
   } else {
     $("val-flashlight").textContent = flashUi.on ? t.statusOn : t.statusOff;
   }
-  $("act-siren").classList.toggle("active-danger", !!dev.sirenActive);
-  $("val-siren").textContent = dev.sirenActive ? "ACTIVE" : "OFF";
+  const sirenUi = getEffectiveSirenUi(dev);
+  const sirenBtn = $("act-siren");
+  sirenBtn.classList.toggle("active-danger", !sirenUi.pending && !sirenUi.checking && !sirenUi.cancelling && sirenUi.active);
+  sirenBtn.classList.toggle("pending-on", sirenUi.pending && sirenUi.pendingTarget === true);
+  sirenBtn.classList.toggle("pending-off", sirenUi.pending && sirenUi.pendingTarget === false);
+  sirenBtn.classList.toggle("checking", sirenUi.checking || sirenUi.cancelling);
+  sirenBtn.disabled = sirenUi.checking || sirenUi.cancelling;
+  if (sirenUi.cancelling) {
+    $("val-siren").textContent = t.statusCancelling;
+  } else if (sirenUi.checking) {
+    $("val-siren").textContent = t.statusChecking;
+  } else if (sirenUi.pending) {
+    $("val-siren").textContent = sirenUi.pendingTarget ? t.statusPendingCancelOn : t.statusPendingCancelOff;
+  } else {
+    $("val-siren").textContent = sirenUi.active ? t.statusStillPlaying : t.statusOff;
+  }
 
   const wifiOn = !!dev.wifiEnabled;
   const mobOn = !!dev.mobileDataEnabled;
@@ -2447,6 +2474,7 @@ async function clearAllAndStopCommands() {
       updatedAt: serverTimestamp()
     });
     clearPendingFlashlight(dev.id);
+    clearPendingSiren(dev.id);
     renderSelectedDeviceDetails();
     showToast(
       state.lang === "BN"
@@ -2681,6 +2709,289 @@ async function handleFlashlightToggleClick() {
   }
 }
 
+function clearPendingSiren(deviceId) {
+  const entry = state.pendingSirenMap.get(deviceId);
+  if (entry) {
+    if (entry.timeoutId) clearTimeout(entry.timeoutId);
+    if (entry.cleanupTimerId) clearTimeout(entry.cleanupTimerId);
+    state.pendingSirenMap.delete(deviceId);
+  }
+}
+
+function clearAllPendingSirens() {
+  for (const deviceId of Array.from(state.pendingSirenMap.keys())) {
+    clearPendingSiren(deviceId);
+  }
+  state.sirenOverrideMap.clear();
+}
+
+function getEffectiveSirenUi(dev) {
+  if (!dev) return { active: false, pending: false, pendingTarget: null, checking: false, cancelling: false };
+  const overrideEntry = state.sirenOverrideMap.get(dev.id);
+  const effectiveActive = overrideEntry && (Date.now() - overrideEntry.setAtMs < 8000)
+    ? Boolean(overrideEntry.value)
+    : Boolean(dev.sirenActive);
+
+  const pending = state.pendingSirenMap.get(dev.id);
+  if (pending) {
+    if (pending.cancelling) {
+      return { active: effectiveActive, pending: true, pendingTarget: pending.target, checking: false, cancelling: true };
+    }
+    if (pending.checking) {
+      return { active: effectiveActive, pending: false, pendingTarget: null, checking: true, cancelling: false };
+    }
+    return { active: effectiveActive, pending: true, pendingTarget: Boolean(pending.target), checking: false, cancelling: false };
+  }
+
+  if (state.selectedDeviceId === dev.id) {
+    const queuedSirenCmd = state.recentCommands.find(
+      (c) => (c.type === "START_SIREN" || c.type === "STOP_SIREN") && (c.status || "PENDING") === "PENDING"
+    );
+    if (queuedSirenCmd) {
+      return {
+        active: effectiveActive,
+        pending: true,
+        pendingTarget: queuedSirenCmd.type === "START_SIREN",
+        checking: false,
+        cancelling: false
+      };
+    }
+  }
+  return { active: effectiveActive, pending: false, pendingTarget: null, checking: false, cancelling: false };
+}
+
+function reconcileSirenConfirmation() {
+  const now = Date.now();
+  for (const [devId, ov] of Array.from(state.sirenOverrideMap.entries())) {
+    const dev = state.devices.find((d) => d.id === devId);
+    if (!dev || Boolean(dev.sirenActive) === Boolean(ov.value) || now - ov.setAtMs > 8000) {
+      state.sirenOverrideMap.delete(devId);
+    }
+  }
+
+  for (const [devId, pending] of Array.from(state.pendingSirenMap.entries())) {
+    const dev = state.devices.find((d) => d.id === devId);
+    if (!dev) {
+      clearPendingSiren(devId);
+      continue;
+    }
+    if (pending.checking || pending.cancelling) continue;
+
+    if (Boolean(dev.sirenActive) === Boolean(pending.target)) {
+      clearPendingSiren(devId);
+      state.sirenOverrideMap.delete(devId);
+      showToast(
+        state.lang === "BN"
+          ? (pending.target ? "🚨 সাইলেন্ট অ্যালার্ম ফোনে বাজছে (স্টিল প্লেইং)" : "🚨 সাইলেন্ট অ্যালার্ম বন্ধ হয়েছে (OFF)")
+          : (pending.target ? "🚨 Siren Alarm confirmed playing (Still Playing)" : "🚨 Siren Alarm confirmed OFF")
+      );
+      continue;
+    }
+
+    if (pending.cmdId && state.selectedDeviceId === devId) {
+      const cmdStillQueued = state.recentCommands.some(
+        (c) => c.id === pending.cmdId && (c.status || "PENDING") === "PENDING"
+      );
+      if (cmdStillQueued) {
+        pending.cmdObservedPending = true;
+        if (pending.cleanupTimerId) {
+          clearTimeout(pending.cleanupTimerId);
+          pending.cleanupTimerId = null;
+        }
+      } else if (pending.cmdObservedPending && !pending.cleanupTimerId) {
+        pending.cleanupTimerId = setTimeout(async () => {
+          const cur = state.pendingSirenMap.get(devId);
+          if (cur && cur.cmdId === pending.cmdId && !cur.cancelling) {
+            try {
+              const snap = await getDocFromServer(doc(db, "devices", devId));
+              if (snap.exists()) {
+                dev.sirenActive = Boolean(snap.data().sirenActive);
+                state.sirenOverrideMap.set(devId, { value: dev.sirenActive, setAtMs: Date.now() });
+              }
+            } catch (_) {}
+            clearPendingSiren(devId);
+            renderSelectedDeviceDetails();
+          }
+        }, 2500);
+      }
+    }
+  }
+}
+
+async function handleSirenToggleClick() {
+  const dev = getSelectedDevice();
+  if (!dev || !state.user) return;
+  const bn = state.lang === "BN";
+
+  const currentUi = getEffectiveSirenUi(dev);
+  if (currentUi.checking || currentUi.cancelling) return;
+
+  const existingPending = state.pendingSirenMap.get(dev.id);
+  const queuedSirenCmds = state.selectedDeviceId === dev.id
+    ? state.recentCommands.filter(
+        (c) => (c.type === "START_SIREN" || c.type === "STOP_SIREN") && (c.status || "PENDING") === "PENDING"
+      )
+    : [];
+
+  // Tap while Pending (e.g. device is offline): withdraw/cancel queued request!
+  if (currentUi.pending || (existingPending && existingPending.target != null) || queuedSirenCmds.length > 0) {
+    const extraCmdId = existingPending?.cmdId || null;
+    clearPendingSiren(dev.id);
+    state.pendingSirenMap.set(dev.id, {
+      checking: false,
+      cancelling: true,
+      target: currentUi.pendingTarget,
+      cmdId: extraCmdId,
+      cmdObservedPending: false,
+      startedAtMs: Date.now(),
+      timeoutId: null,
+      cleanupTimerId: null
+    });
+    renderSelectedDeviceDetails();
+
+    try {
+      const deleted = new Set();
+      const colRef = collection(db, "devices", dev.id, "commands");
+      if (extraCmdId) {
+        try {
+          await deleteDoc(doc(colRef, extraCmdId));
+          deleted.add(extraCmdId);
+        } catch (_) {}
+      }
+      for (const c of queuedSirenCmds) {
+        if (!deleted.has(c.id)) {
+          try {
+            await deleteDoc(doc(colRef, c.id));
+            deleted.add(c.id);
+          } catch (_) {}
+        }
+      }
+      const snapCmds = await getDocs(query(colRef, where("adminUid", "==", state.user.uid)));
+      const remaining = snapCmds.docs.filter((d) => {
+        const data = d.data();
+        const st = data.status || "PENDING";
+        return st === "PENDING" && (data.type === "START_SIREN" || data.type === "STOP_SIREN") && !deleted.has(d.id);
+      });
+      if (remaining.length > 0) {
+        const batch = writeBatch(db);
+        remaining.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+      let realActive = Boolean(dev.sirenActive);
+      try {
+        const devSnap = await getDocFromServer(doc(db, "devices", dev.id));
+        if (devSnap.exists()) {
+          realActive = Boolean(devSnap.data().sirenActive);
+          dev.sirenActive = realActive;
+        }
+      } catch (_) {}
+      clearPendingSiren(dev.id);
+      state.sirenOverrideMap.set(dev.id, { value: realActive, setAtMs: Date.now() });
+      renderSelectedDeviceDetails();
+      showToast(
+        bn
+          ? "🚨 পেন্ডিং সাইলেন্ট অ্যালার্ম রিকোয়েস্ট বাতিল করা হয়েছে — ফোন অনলাইনে এলেও আর বাজবে না।"
+          : "🚨 Pending siren request withdrawn — device will not ring when it comes online."
+      );
+    } catch (err) {
+      clearPendingSiren(dev.id);
+      renderSelectedDeviceDetails();
+      showToast(formatFirestoreError(err));
+    }
+    return;
+  }
+
+  if (dev.commandsFrozen) {
+    notifyCommandsFrozen();
+    return;
+  }
+
+  const prevUiActive = currentUi.active;
+  clearPendingSiren(dev.id);
+  state.pendingSirenMap.set(dev.id, {
+    checking: true,
+    cancelling: false,
+    target: null,
+    cmdId: null,
+    cmdObservedPending: false,
+    startedAtMs: Date.now(),
+    timeoutId: null,
+    cleanupTimerId: null
+  });
+  renderSelectedDeviceDetails();
+
+  let serverActive = Boolean(dev.sirenActive);
+  try {
+    let snap;
+    try {
+      snap = await getDocFromServer(doc(db, "devices", dev.id));
+    } catch (_) {
+      snap = await getDoc(doc(db, "devices", dev.id));
+    }
+    if (snap.exists()) {
+      serverActive = Boolean(snap.data().sirenActive);
+    }
+  } catch (err) {
+    clearPendingSiren(dev.id);
+    renderSelectedDeviceDetails();
+    showToast(formatFirestoreError(err));
+    return;
+  }
+
+  const curPending = state.pendingSirenMap.get(dev.id);
+  if (!curPending || !curPending.checking) return;
+
+  if (serverActive !== prevUiActive) {
+    clearPendingSiren(dev.id);
+    dev.sirenActive = serverActive;
+    state.sirenOverrideMap.set(dev.id, { value: serverActive, setAtMs: Date.now() });
+    renderSelectedDeviceDetails();
+    showToast(
+      bn
+        ? `🚨 অ্যালার্মের আসল অবস্থা আপডেট করা হয়েছে: ${serverActive ? "স্টিল প্লেইং (বাজছে)" : "বন্ধ (OFF)"}`
+        : `🚨 Synced real phone siren state: ${serverActive ? "Still Playing" : "OFF"}`
+    );
+    return;
+  }
+
+  const targetActive = !serverActive;
+  const cmdId = genId("cmd");
+  const timeoutId = setTimeout(() => {
+    const active = state.pendingSirenMap.get(dev.id);
+    if (active && active.cmdId === cmdId && !active.cancelling) {
+      // Keep Pending visible so user can click again to cancel while device is offline!
+      renderSelectedDeviceDetails();
+      showToast(
+        bn
+          ? "⏳ ফোন অফলাইন হতে পারে — রিকোয়েস্ট পেন্ডিং আছে। বাতিল করতে আবার ক্লিক করুন।"
+          : "⏳ Device may be offline — request is pending. Click again to cancel."
+      );
+    }
+  }, 20000);
+
+  state.pendingSirenMap.set(dev.id, {
+    checking: false,
+    cancelling: false,
+    target: targetActive,
+    cmdId,
+    cmdObservedPending: false,
+    startedAtMs: Date.now(),
+    timeoutId,
+    cleanupTimerId: null
+  });
+  renderSelectedDeviceDetails();
+
+  const ok = await sendCommand(targetActive ? "START_SIREN" : "STOP_SIREN", {
+    boolValue: targetActive,
+    customCmdId: cmdId,
+    silentToast: true
+  });
+  if (!ok) {
+    clearPendingSiren(dev.id);
+    renderSelectedDeviceDetails();
+  }
+}
+
 async function sendCommand(
   type,
   { stream = "", intValue = 0, boolValue = false, textValue = "", xPct = 0.0, yPct = 0.0, customCmdId = null, silentToast = false } = {}
@@ -2852,6 +3163,7 @@ function stopWebRtcSession(clearRemoteViews = false) {
   state.rtcSessionId = "";
   state.rtcMode = "IDLE";
   state.rtcConnState = "IDLE";
+  state.rtcConnectedOnce = false;
   state.rtcAppliedCandidates.clear();
   state.rtcSentCandCount = 0;
   state.rtcPendingTransfers.clear();
@@ -2902,6 +3214,7 @@ function handleWebRtcDataMessage(text) {
             clearTimeout(state.rtcTimeoutId);
             state.rtcTimeoutId = null;
           }
+          state.rtcConnectedOnce = true;
           state.rtcConnState = "CONNECTED";
           const img = $("live-frame-img");
           const vid = $("live-webrtc-video");
@@ -2923,6 +3236,7 @@ function handleWebRtcDataMessage(text) {
             clearTimeout(state.rtcDataTimeoutId);
             state.rtcDataTimeoutId = null;
           }
+          state.rtcConnectedOnce = true;
           const bgImg = $("highlight-bg-img");
           if (bgImg) {
             bgImg.src = `data:image/jpeg;base64,${json.b64}`;
@@ -2958,6 +3272,7 @@ function handleWebRtcDataMessage(text) {
             clearTimeout(state.rtcDataTimeoutId);
             state.rtcDataTimeoutId = null;
           }
+          state.rtcConnectedOnce = true;
           const b64 = tr.chunks.join("");
           const newItem = {
             id: `rtc_${tr.id}`,
@@ -2989,6 +3304,7 @@ function attachWebRtcDataChannel(dc, sessionId) {
       clearTimeout(state.rtcTimeoutId);
       state.rtcTimeoutId = null;
     }
+    state.rtcConnectedOnce = true;
     state.rtcConnState = "CONNECTED";
     updateRtcStatusPill();
     if (state.activeTab === "LIVE_VIEW") renderLiveStream(null);
@@ -3015,6 +3331,7 @@ async function startWebRtcSession({
   state.rtcSessionId = sessionId;
   state.rtcMode = mode;
   state.rtcConnState = "CONNECTING";
+  state.rtcConnectedOnce = false;
   state.rtcAppliedCandidates.clear();
   state.rtcSentCandCount = 0;
   updateRtcStatusPill();
@@ -3026,7 +3343,8 @@ async function startWebRtcSession({
           "stun:stun.l.google.com:19302",
           "stun:stun1.l.google.com:19302",
           "stun:stun2.l.google.com:19302",
-          "stun:stun3.l.google.com:19302"
+          "stun:stun3.l.google.com:19302",
+          "stun:stun4.l.google.com:19302"
         ]
       }
     ]
@@ -3048,9 +3366,16 @@ async function startWebRtcSession({
   const sessionDocReady = new Promise((r) => { resolveSessionDoc = r; });
   const pendingIceRemote = [];
   let remoteDescSet = false;
+  let failFired = false;
+  const fireFailOnce = () => {
+    if (!failFired) {
+      failFired = true;
+      if (onTimeoutOrFail) onTimeoutOrFail();
+    }
+  };
 
   pc.onicecandidate = async (ev) => {
-    if (!ev.candidate || state.rtcSessionId !== sessionId || state.rtcSentCandCount >= 45) return;
+    if (!ev.candidate || !ev.candidate.candidate || state.rtcSessionId !== sessionId || state.rtcSentCandCount >= 40) return;
     state.rtcSentCandCount++;
     const candJson = JSON.stringify({
       sdpMid: ev.candidate.sdpMid ?? "0",
@@ -3058,7 +3383,7 @@ async function startWebRtcSession({
       candidate: ev.candidate.candidate
     });
     await sessionDocReady;
-    if (state.rtcSessionId !== sessionId) return;
+    if (state.rtcSessionId !== sessionId || state.rtcConnState === "FAILED") return;
     updateDoc(doc(db, "devices", device.id, "rtc_sessions", sessionId), {
       adminCandidates: arrayUnion(candJson),
       updatedAt: serverTimestamp()
@@ -3068,17 +3393,25 @@ async function startWebRtcSession({
   pc.ontrack = (ev) => {
     if (state.rtcSessionId !== sessionId) return;
     const track = ev.track;
+    const iceConnected = pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed";
     if (track.kind === "video") {
       const vid = $("live-webrtc-video");
+      const img = $("live-frame-img");
+      const idle = $("live-idle-text");
+      if (img) img.classList.add("hidden");
+      if (idle) idle.classList.add("hidden");
       if (vid) {
         vid.srcObject = new MediaStream([track]);
         vid.classList.remove("hidden");
         vid.play().catch(() => {});
       }
-      state.rtcConnState = "CONNECTED";
-      if (state.rtcTimeoutId) {
-        clearTimeout(state.rtcTimeoutId);
-        state.rtcTimeoutId = null;
+      if (iceConnected) {
+        state.rtcConnectedOnce = true;
+        state.rtcConnState = "CONNECTED";
+        if (state.rtcTimeoutId) {
+          clearTimeout(state.rtcTimeoutId);
+          state.rtcTimeoutId = null;
+        }
       }
       renderLiveStream(null);
     } else if (track.kind === "audio") {
@@ -3088,7 +3421,8 @@ async function startWebRtcSession({
         aud.muted = !state.listenLiveAudio;
         if (state.listenLiveAudio) aud.play().catch(() => {});
       }
-      if (mode === "AUDIO_ONLY") {
+      if (mode === "AUDIO_ONLY" && iceConnected) {
+        state.rtcConnectedOnce = true;
         state.rtcConnState = "CONNECTED";
         if (state.rtcTimeoutId) {
           clearTimeout(state.rtcTimeoutId);
@@ -3106,17 +3440,19 @@ async function startWebRtcSession({
         clearTimeout(state.rtcTimeoutId);
         state.rtcTimeoutId = null;
       }
+      state.rtcConnectedOnce = true;
       state.rtcConnState = "CONNECTED";
       updateRtcStatusPill();
+      if (state.activeTab === "LIVE_VIEW") renderLiveStream(null);
     } else if (pc.iceConnectionState === "failed") {
-      if (state.rtcConnState !== "CONNECTED") {
+      if (!state.rtcConnectedOnce) {
         if (state.rtcTimeoutId) {
           clearTimeout(state.rtcTimeoutId);
           state.rtcTimeoutId = null;
         }
         state.rtcConnState = "FAILED";
         updateRtcStatusPill();
-        if (onTimeoutOrFail) onTimeoutOrFail();
+        fireFailOnce();
       }
     }
   };
@@ -3162,6 +3498,7 @@ async function startWebRtcSession({
         state.rtcAppliedCandidates.add(cStr);
         try {
           const parsed = JSON.parse(cStr);
+          if (!parsed.candidate) continue;
           const iceCand = new RTCIceCandidate({
             sdpMid: parsed.sdpMid,
             sdpMLineIndex: Number(parsed.sdpMLineIndex ?? 0),
@@ -3176,17 +3513,18 @@ async function startWebRtcSession({
     resolveSessionDoc();
     state.rtcConnState = "FAILED";
     updateRtcStatusPill();
-    if (onTimeoutOrFail) onTimeoutOrFail();
+    fireFailOnce();
     return sessionId;
   }
 
+  const connectTimeoutMs = mode === "SCREEN" ? 30000 : 22000;
   state.rtcTimeoutId = setTimeout(() => {
-    if (state.rtcSessionId === sessionId && state.rtcConnState === "CONNECTING") {
+    if (state.rtcSessionId === sessionId && !state.rtcConnectedOnce) {
       state.rtcConnState = "TIMEOUT";
       updateRtcStatusPill();
-      if (onTimeoutOrFail) onTimeoutOrFail();
+      fireFailOnce();
     }
-  }, 14000);
+  }, connectTimeoutMs);
 
   return sessionId;
 }
@@ -3255,6 +3593,7 @@ function startWebRtcLiveFlow(mode, { useFront = false, fps = null, qualityPct = 
       );
     }
   }).then((sessionId) => {
+    if (state.rtcSessionId !== sessionId || state.rtcConnState === "FAILED") return;
     renderLiveStream(null);
     sendCommand(cmdType, {
       stream: cmdStream,
@@ -3298,7 +3637,10 @@ function triggerCaptureWebRtcFirst(type, stream) {
     }
   };
 
+  let fallbackShown = false;
   const askFallback = () => {
+    if (fallbackShown) return;
+    fallbackShown = true;
     showBackupFallbackModal(
       bn ? "WebRTC কানেক্ট করা যায়নি" : "WebRTC Connection Failed",
       bn
@@ -3310,7 +3652,7 @@ function triggerCaptureWebRtcFirst(type, stream) {
 
   if (state.rtcDc && state.rtcDc.readyState === "open" && state.rtcDeviceId === dev.id) {
     if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
-    state.rtcDataTimeoutId = setTimeout(askFallback, 14000);
+    state.rtcDataTimeoutId = setTimeout(askFallback, 22000);
     sendCommand(type, { stream, boolValue: true, textValue: "RTC:" });
     return;
   }
@@ -3330,11 +3672,12 @@ function triggerCaptureWebRtcFirst(type, stream) {
       askFallback();
     }
   }).then((sessionId) => {
+    if (state.rtcSessionId !== sessionId || state.rtcConnState === "FAILED") return;
     if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
     state.rtcDataTimeoutId = setTimeout(() => {
       if (state.rtcMode === "DATA_ONLY") stopWebRtcSession(false);
       askFallback();
-    }, 14000);
+    }, 24000);
     sendCommand(type, { stream, boolValue: true, textValue: `RTC:${sessionId}` });
   });
 }
@@ -4077,10 +4420,7 @@ function bindEvents() {
   // Controls
   $("act-flashlight").onclick = handleFlashlightToggleClick;
   $("act-lock").onclick = () => sendCommand("LOCK_SCREEN", { boolValue: true });
-  $("act-siren").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev) sendCommand(dev.sirenActive ? "STOP_SIREN" : "START_SIREN", { boolValue: !dev.sirenActive });
-  };
+  $("act-siren").onclick = handleSirenToggleClick;
   $("act-sync").onclick = () => sendCommand("REQUEST_SYNC", { stream: "FULL" });
 
   document.querySelectorAll(".autosync-btn").forEach((btn) => {
