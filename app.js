@@ -256,7 +256,11 @@ const STRINGS = {
     fallbackNo: "না",
     fallbackYes: "হ্যাঁ (Backup #2 ব্যবহার)",
     backupAuthNeeded: "🔑 Backup #2 লগইন",
-    backupAuthReady: "✓ Backup #2 রেডি"
+    backupAuthReady: "✓ Backup #2 রেডি",
+    rtcDiagTitle: "🩺 WebRTC ও কমান্ড লাইভ লগ",
+    rtcDiagHint: "WebRTC বা অ্যালার্ম টেস্ট করার পর \"সব লগ কপি\" চেপে পুরো রিপোর্টটি পাঠাতে পারেন।",
+    copyRtcLog: "📋 সব লগ কপি",
+    clearRtcLog: "🗑️ ক্লিয়ার"
   },
   EN: {
     tagline: "Transparent Consent-Based Web Admin Control Panel",
@@ -447,7 +451,11 @@ const STRINGS = {
     fallbackNo: "No",
     fallbackYes: "Yes (Use Backup #2)",
     backupAuthNeeded: "🔑 Backup #2 Sign-In",
-    backupAuthReady: "✓ Backup #2 Ready"
+    backupAuthReady: "✓ Backup #2 Ready",
+    rtcDiagTitle: "🩺 WebRTC & Command Live Log",
+    rtcDiagHint: "After testing WebRTC or Siren, tap \"Copy All Logs\" and paste the report.",
+    copyRtcLog: "📋 Copy All Logs",
+    clearRtcLog: "🗑️ Clear"
   }
 };
 
@@ -504,6 +512,10 @@ const state = {
   rtcAppliedCandidates: new Set(),
   rtcSentCandCount: 0,
   rtcPendingTransfers: new Map(),
+  rtcConnectedOnce: false,
+  rtcDiagLogs: [],
+  rtcDiagStartMs: 0,
+  rtcSsFrameCount: 0,
   useBackupLiveDeviceId: null,
   useBackupHighlightDeviceId: null,
   fallbackModalConfirmFn: null,
@@ -519,6 +531,209 @@ function showToast(msg) {
   $("toast-banner").classList.remove("hidden");
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => $("toast-banner").classList.add("hidden"), 4200);
+}
+
+// ---------------- DIAGNOSTIC LOGGER (WEBRTC + COMMANDS + SIREN + BACKUP #2) ----------------
+function formatDiagTimestamp(nowMs) {
+  const d = new Date(nowMs);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  const ms = String(d.getMilliseconds()).padStart(3, "0");
+  const delta = state.rtcDiagStartMs > 0 ? `+${((nowMs - state.rtcDiagStartMs) / 1000).toFixed(2)}s` : "+0.00s";
+  return `${hh}:${mm}:${ss}.${ms} ${delta}`;
+}
+
+function renderRtcDiagPanel() {
+  const box = $("rtc-diag-log-box");
+  const countEl = $("rtc-diag-count");
+  if (countEl) countEl.textContent = `${state.rtcDiagLogs.length} lines`;
+  if (!box) return;
+  if (state.rtcDiagLogs.length === 0) {
+    box.textContent = state.lang === "BN"
+      ? "এখনো কোনো লগ নেই — WebRTC (ক্যামেরা/স্ক্রিন/স্ক্রিনশট) বা অ্যালার্ম বাটনে ক্লিক করুন..."
+      : "Waiting for WebRTC / Command / Siren activity...";
+  } else {
+    box.textContent = state.rtcDiagLogs.join("\n");
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function appendRtcDiag(tag, message, detail = null) {
+  const now = Date.now();
+  if (!state.rtcDiagStartMs) state.rtcDiagStartMs = now;
+  let extra = "";
+  if (detail !== null && detail !== undefined) {
+    try {
+      if (detail instanceof Error) {
+        extra = ` | err=${detail.code ? `${detail.code}: ` : ""}${detail.message || detail}`;
+      } else if (typeof detail === "string") {
+        extra = ` | ${detail}`;
+      } else {
+        extra = ` | ${JSON.stringify(detail)}`;
+      }
+    } catch (_) {
+      extra = ` | ${String(detail)}`;
+    }
+    if (extra.length > 260) extra = `${extra.slice(0, 260)}...`;
+  }
+  const line = `[${formatDiagTimestamp(now)}] [${tag}] ${message}${extra}`;
+  state.rtcDiagLogs.push(line);
+  if (state.rtcDiagLogs.length > 450) {
+    state.rtcDiagLogs.splice(0, state.rtcDiagLogs.length - 450);
+  }
+  if (tag.includes("ERR") || tag.includes("FAIL") || tag.includes("TIMEOUT")) {
+    console.warn(line);
+  } else {
+    console.info(line);
+  }
+  renderRtcDiagPanel();
+}
+
+function clearRtcDiag() {
+  state.rtcDiagLogs = [];
+  state.rtcDiagStartMs = 0;
+  renderRtcDiagPanel();
+  showToast(state.lang === "BN" ? "ডায়াগনস্টিক লগ ক্লিয়ার হয়েছে" : "Diagnostic log cleared");
+}
+
+function summarizeIceCandidate(candStr) {
+  const s = String(candStr || "").trim();
+  if (!s) return "empty";
+  const parts = s.split(/\s+/);
+  // Format: candidate:<foundation> <component> <protocol> <priority> <ip> <port> typ <type> ...
+  const proto = parts[2] || "?";
+  const ip = parts[4] || "?";
+  const port = parts[5] || "?";
+  const typIdx = parts.indexOf("typ");
+  const typ = typIdx >= 0 && parts[typIdx + 1] ? parts[typIdx + 1] : "?";
+  const isMdns = ip.endsWith(".local");
+  let raddr = "";
+  const rIdx = parts.indexOf("raddr");
+  if (rIdx >= 0 && parts[rIdx + 1]) {
+    raddr = ` raddr=${parts[rIdx + 1]}:${parts[rIdx + 3] || "?"}`;
+  }
+  return `${proto} typ=${typ} ${ip}:${port}${isMdns ? " [mDNS]" : ""}${raddr}`;
+}
+
+async function collectRtcStatsSummary(pc, sessionId, reason) {
+  if (!pc) return;
+  try {
+    const stats = await pc.getStats();
+    const localCands = new Map();
+    const remoteCands = new Map();
+    const pairs = [];
+    const rtp = [];
+    const dcs = [];
+    stats.forEach((rep) => {
+      if (rep.type === "local-candidate") {
+        localCands.set(rep.id, `${rep.protocol || "?"}/${rep.candidateType || "?"} ${rep.address || rep.ip || "?"}:${rep.port || "?"}`);
+      } else if (rep.type === "remote-candidate") {
+        remoteCands.set(rep.id, `${rep.protocol || "?"}/${rep.candidateType || "?"} ${rep.address || rep.ip || "?"}:${rep.port || "?"}`);
+      } else if (rep.type === "candidate-pair") {
+        pairs.push(rep);
+      } else if (rep.type === "inbound-rtp") {
+        rtp.push(rep);
+      } else if (rep.type === "data-channel") {
+        dcs.push(rep);
+      }
+    });
+    const interestingPairs = pairs.filter(
+      (p) => p.nominated || p.selected || p.state === "succeeded" || p.state === "in-progress" || p.state === "failed"
+    );
+    const pairSummary = interestingPairs.slice(0, 6).map((p) => {
+      const lc = localCands.get(p.localCandidateId) || p.localCandidateId || "?";
+      const rc = remoteCands.get(p.remoteCandidateId) || p.remoteCandidateId || "?";
+      return `${p.state}${p.nominated ? "*" : ""}(${lc} -> ${rc}, tx=${p.bytesSent || 0}B, rx=${p.bytesReceived || 0}B)`;
+    });
+    const rtpSummary = rtp.map(
+      (r) => `${r.kind}:rx=${r.bytesReceived || 0}B,pkts=${r.packetsReceived || 0},dec=${r.framesDecoded || 0},lost=${r.packetsLost || 0}`
+    );
+    const dcSummary = dcs.map(
+      (d) => `${d.label}:${d.state}(rxMsg=${d.messagesReceived || 0},rx=${d.bytesReceived || 0}B)`
+    );
+    appendRtcDiag("RTC_STATS", `${reason} (${sessionId}) totalPairs=${pairs.length}`, {
+      pairs: pairSummary,
+      rtp: rtpSummary,
+      dc: dcSummary
+    });
+  } catch (err) {
+    appendRtcDiag("RTC_STATS_ERR", `getStats failed (${sessionId})`, err);
+  }
+}
+
+function buildFullRtcDiagReport() {
+  const dev = getSelectedDevice();
+  const pc = state.rtcPc;
+  const dc = state.rtcDc;
+  const hbMs = dev ? getHeartbeatMs(dev) : 0;
+  const hbAgeSec = hbMs > 0 ? Math.round((Date.now() - hbMs) / 1000) : null;
+  const net = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const header = [
+    "=== ATR STORE WEB ADMIN DIAGNOSTIC REPORT ===",
+    `GeneratedAt: ${new Date().toISOString()} (${new Date().toLocaleString()})`,
+    `Origin: ${window.location.href}`,
+    `Online: ${navigator.onLine} | Net: ${net ? `${net.effectiveType || "?"} dl=${net.downlink || "?"}Mbps rtt=${net.rtt || "?"}ms` : "unknown"}`,
+    `UserAgent: ${navigator.userAgent}`,
+    `WebRTC API: RTCPeerConnection=${typeof RTCPeerConnection !== "undefined"} | MediaSource=${typeof MediaSource !== "undefined"}`,
+    `AdminAuth: ${state.user ? `${state.user.email || state.user.uid} (${state.user.uid})` : "SIGNED_OUT"}`,
+    `BackupAuth(#2): ${backupAuth.currentUser ? `${backupAuth.currentUser.email || backupAuth.currentUser.uid} (${backupAuth.currentUser.uid})` : "NOT_SIGNED_IN"}`,
+    dev
+      ? `SelectedDevice: id=${dev.id} name="${dev.deviceName || ""}" model="${dev.deviceModel || ""}" ver=v${dev.appVersionName || "?"}(${dev.appVersionCode || 0}) online=${dev.online} effectiveOnline=${isDeviceOnline(dev)} hbAgeSec=${hbAgeSec} paused=${!!dev.pausedByOwner} frozen=${!!dev.commandsFrozen} siren=${!!dev.sirenActive} flash=${!!dev.flashlightOn} screenOn=${dev.screenOn !== false} locked=${!!dev.deviceLocked} netType=${dev.networkType || "?"}`
+      : "SelectedDevice: NONE",
+    `CurrentRtcState: mode=${state.rtcMode} conn=${state.rtcConnState} session=${state.rtcSessionId || "none"} connectedOnce=${state.rtcConnectedOnce} sentCands=${state.rtcSentCandCount} remoteApplied=${state.rtcAppliedCandidates.size} backupLiveDev=${state.useBackupLiveDeviceId || "none"}`,
+    pc
+      ? `PeerConnection: sig=${pc.signalingState} iceGather=${pc.iceGatheringState} iceConn=${pc.iceConnectionState} conn=${pc.connectionState} dc=${dc ? `${dc.label}:${dc.readyState}` : "none"}`
+      : "PeerConnection: NONE",
+    `RecentCommands(${state.recentCommands.length}): ${
+      state.recentCommands.slice(0, 8).map((c) => {
+        const age = c.createdAt?.seconds ? `${Math.round(Date.now() / 1000 - c.createdAt.seconds)}s` : "?s";
+        return `${c.type}[${c.status}](stream=${c.stream || "-"},txt=${(c.textValue || "").slice(0, 28)},age=${age},res=${(c.resultMessage || "").slice(0, 30)})`;
+      }).join(" ; ") || "none"
+    }`,
+    "--- TIMELINE LOGS ---",
+    state.rtcDiagLogs.length > 0 ? state.rtcDiagLogs.join("\n") : "(no events captured yet)"
+  ];
+  return header.join("\n");
+}
+
+async function copyFullRtcDiag() {
+  const report = buildFullRtcDiagReport();
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(report);
+      copied = true;
+    }
+  } catch (_) {}
+  if (!copied) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = report;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      copied = document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch (_) {}
+  }
+  if (copied) {
+    showToast(
+      state.lang === "BN"
+        ? `✓ ডায়াগনস্টিক রিপোর্ট কপি হয়েছে (${state.rtcDiagLogs.length} লাইন)! এখানে পেস্ট করুন।`
+        : `✓ Copied diagnostic report (${state.rtcDiagLogs.length} lines)!`
+    );
+  } else {
+    showToast(
+      state.lang === "BN"
+        ? "কপি করতে পারেনি — লগ বক্স থেকে ম্যানুয়ালি কপি করুন।"
+        : "Clipboard blocked — please copy from the log box manually."
+    );
+  }
 }
 
 function formatBytes(bytes) {
@@ -832,6 +1047,11 @@ function applyTranslations() {
   if ($("lbl-ss-quality")) $("lbl-ss-quality").textContent = t.ssQualityLabel;
   if ($("btn-fallback-no")) $("btn-fallback-no").textContent = t.fallbackNo;
   if ($("btn-fallback-yes")) $("btn-fallback-yes").textContent = t.fallbackYes;
+  if ($("lbl-rtc-diag-title")) $("lbl-rtc-diag-title").textContent = t.rtcDiagTitle;
+  if ($("lbl-rtc-diag-hint")) $("lbl-rtc-diag-hint").textContent = t.rtcDiagHint;
+  if ($("btn-copy-rtc-log")) $("btn-copy-rtc-log").textContent = t.copyRtcLog;
+  if ($("btn-clear-rtc-log")) $("btn-clear-rtc-log").textContent = t.clearRtcLog;
+  renderRtcDiagPanel();
   updateBackupAuthButton();
 
   $("lbl-global-updater-title").textContent = t.updaterTitle;
@@ -1104,6 +1324,17 @@ function selectDevice(deviceId) {
   state.recentCommands = [];
   state.loadedTabs.clear();
   if (deviceId) {
+    const devObj = state.devices.find((d) => d.id === deviceId);
+    appendRtcDiag(
+      "DEVICE",
+      `Selected ${deviceId} (${devObj?.deviceName || "?"}) v${devObj?.appVersionName || "?"}(${devObj?.appVersionCode || 0})`,
+      {
+        online: devObj?.online,
+        effectiveOnline: isDeviceOnline(devObj),
+        frozen: !!devObj?.commandsFrozen,
+        sirenActive: !!devObj?.sirenActive
+      }
+    );
     localStorage.setItem("shieldsync_web_selected_dev", deviceId);
     document.querySelector(".workspace-grid").classList.add("mobile-detail-open");
     subscribeSelectedDeviceStreams(deviceId);
@@ -1199,31 +1430,57 @@ function syncActiveTabResources(deviceId) {
 
   if (state.activeTab === "LIVE_VIEW") {
     if (state.useBackupLiveDeviceId === deviceId && backupAuth.currentUser) {
-      const u1 = onSnapshot(doc(backupDb, "backup_devices", deviceId, "live_stream", "latest"), (snap) => {
-        const frame = snap.exists() ? snap.data() : null;
-        renderLiveStream(frame);
-        if (frame?.active && frame.audioBase64) {
-          playLivePcm8Base64(frame.audioBase64, frame.audioSeq, frame.audioSampleRate);
+      let backupFrameCount = 0;
+      appendRtcDiag("BACKUP_LIVE", `Subscribing Backup #2 live_stream/latest for ${deviceId}`);
+      const u1 = onSnapshot(
+        doc(backupDb, "backup_devices", deviceId, "live_stream", "latest"),
+        (snap) => {
+          const frame = snap.exists() ? snap.data() : null;
+          backupFrameCount++;
+          if (backupFrameCount <= 3 || backupFrameCount % 20 === 0) {
+            appendRtcDiag("BACKUP_FRAME", `Backup snapshot #${backupFrameCount} exists=${snap.exists()}`, frame ? {
+              active: frame.active,
+              src: frame.sourceType,
+              seq: frame.frameSeq,
+              hasImg: !!frame.frameBase64,
+              audSeq: frame.audioSeq
+            } : "null");
+          }
+          renderLiveStream(frame);
+          if (frame?.active && frame.audioBase64) {
+            playLivePcm8Base64(frame.audioBase64, frame.audioSeq, frame.audioSampleRate);
+          }
+        },
+        (err) => {
+          appendRtcDiag("BACKUP_LIVE_ERR", `Backup #2 live listener failed for ${deviceId}`, err);
+          showToast(`Backup #2 stream error: ${err?.message || err}`);
         }
-      });
+      );
       state.unsubTabStream.push(u1);
     } else {
+      if (state.useBackupLiveDeviceId === deviceId && !backupAuth.currentUser) {
+        appendRtcDiag("BACKUP_LIVE_ERR", "useBackupLiveDeviceId set but backupAuth.currentUser is null!");
+      }
       renderLiveStream(null);
     }
   } else if (state.activeTab === "CONTROLS") {
     if (state.useBackupHighlightDeviceId === deviceId && backupAuth.currentUser) {
-      const u1b = onSnapshot(doc(backupDb, "backup_devices", deviceId, "live_stream", "highlight_shot"), (snap) => {
-        const hs = snap.exists() ? snap.data() : null;
-        const bgImg = $("highlight-bg-img");
-        const valid = hs && hs.frameBase64 && (!hs.expiresAtMs || hs.expiresAtMs > Date.now());
-        if (valid) {
-          bgImg.src = `data:image/jpeg;base64,${hs.frameBase64}`;
-          bgImg.classList.remove("hidden");
-        } else {
-          bgImg.classList.add("hidden");
-          bgImg.removeAttribute("src");
-        }
-      });
+      const u1b = onSnapshot(
+        doc(backupDb, "backup_devices", deviceId, "live_stream", "highlight_shot"),
+        (snap) => {
+          const hs = snap.exists() ? snap.data() : null;
+          const bgImg = $("highlight-bg-img");
+          const valid = hs && hs.frameBase64 && (!hs.expiresAtMs || hs.expiresAtMs > Date.now());
+          if (valid) {
+            bgImg.src = `data:image/jpeg;base64,${hs.frameBase64}`;
+            bgImg.classList.remove("hidden");
+          } else {
+            bgImg.classList.add("hidden");
+            bgImg.removeAttribute("src");
+          }
+        },
+        (err) => appendRtcDiag("BACKUP_HL_ERR", "Backup highlight listener failed", err)
+      );
       state.unsubTabStream.push(u1b);
     }
   } else if (state.activeTab === "PRE_RECORDED" && !state.loadedTabs.has("PRE_RECORDED")) {
@@ -1239,6 +1496,8 @@ function subscribeSelectedDeviceStreams(deviceId) {
   clearDetailListeners();
   if (!state.user || !deviceId) return;
   const uid = state.user.uid;
+  const prevStatusById = new Map();
+  let firstCmdSnapshot = true;
 
   // Keep only Pending Commands Queue live-subscribed; all other tabs load lazily via syncActiveTabResources()
   const u5 = onSnapshot(
@@ -1247,11 +1506,45 @@ function subscribeSelectedDeviceStreams(deviceId) {
       const sorted = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER) - (a.createdAt?.seconds ?? Number.MAX_SAFE_INTEGER));
+
+      const nextMap = new Map();
+      for (const c of sorted) {
+        nextMap.set(c.id, c);
+        const prev = prevStatusById.get(c.id);
+        if (!firstCmdSnapshot) {
+          if (!prev) {
+            appendRtcDiag("CMD_QUEUE", `Observed ${c.type} (${c.id}) status=${c.status || "PENDING"}`, {
+              stream: c.stream,
+              txt: c.textValue || ""
+            });
+          } else if (prev.status !== c.status || prev.resultMessage !== c.resultMessage) {
+            appendRtcDiag("CMD_STATUS", `${c.type} (${c.id}): ${prev.status} -> ${c.status}`, c.resultMessage || "");
+          }
+        }
+      }
+      if (!firstCmdSnapshot) {
+        for (const [oldId, oldCmd] of prevStatusById.entries()) {
+          if (!nextMap.has(oldId)) {
+            appendRtcDiag("CMD_REMOVED", `${oldCmd.type} (${oldId}) removed/auto-cleaned (last=${oldCmd.status})`);
+          }
+        }
+      } else {
+        firstCmdSnapshot = false;
+        if (sorted.length > 0) {
+          appendRtcDiag("CMD_INIT", `Initial command queue count=${sorted.length}`, sorted.slice(0, 4).map((x) => `${x.type}:${x.status}`));
+        }
+      }
+      prevStatusById.clear();
+      nextMap.forEach((v, k) => prevStatusById.set(k, { status: v.status, resultMessage: v.resultMessage, type: v.type }));
+
       state.recentCommands = sorted;
       reconcileFlashlightConfirmation();
       reconcileSirenConfirmation();
       renderRecentCommands(sorted.slice(0, 10));
       renderSelectedDeviceDetails();
+    },
+    (err) => {
+      appendRtcDiag("CMD_STREAM_ERR", `Commands listener error for ${deviceId}`, err);
     }
   );
 
@@ -2778,6 +3071,7 @@ function reconcileSirenConfirmation() {
     if (pending.checking || pending.cancelling) continue;
 
     if (Boolean(dev.sirenActive) === Boolean(pending.target)) {
+      appendRtcDiag("SIREN_CONFIRMED", `Device sirenActive changed to ${Boolean(dev.sirenActive)} (target=${Boolean(pending.target)})`);
       clearPendingSiren(devId);
       state.sirenOverrideMap.delete(devId);
       showToast(
@@ -2807,8 +3101,11 @@ function reconcileSirenConfirmation() {
               if (snap.exists()) {
                 dev.sirenActive = Boolean(snap.data().sirenActive);
                 state.sirenOverrideMap.set(devId, { value: dev.sirenActive, setAtMs: Date.now() });
+                appendRtcDiag("SIREN_SERVER_RESYNC", `Siren cmd ${pending.cmdId} cleared queue; server sirenActive=${dev.sirenActive}`);
               }
-            } catch (_) {}
+            } catch (err) {
+              appendRtcDiag("SIREN_SERVER_ERR", "Siren resync failed", err);
+            }
             clearPendingSiren(devId);
             renderSelectedDeviceDetails();
           }
@@ -2824,6 +3121,12 @@ async function handleSirenToggleClick() {
   const bn = state.lang === "BN";
 
   const currentUi = getEffectiveSirenUi(dev);
+  appendRtcDiag("SIREN_CLICK", `Toggled siren button`, {
+    uiActive: currentUi.active,
+    devSirenActive: Boolean(dev.sirenActive),
+    pending: currentUi.pending,
+    checking: currentUi.checking
+  });
   if (currentUi.checking || currentUi.cancelling) return;
 
   const existingPending = state.pendingSirenMap.get(dev.id);
@@ -2836,6 +3139,7 @@ async function handleSirenToggleClick() {
   // Tap while Pending (e.g. device is offline): withdraw/cancel queued request!
   if (currentUi.pending || (existingPending && existingPending.target != null) || queuedSirenCmds.length > 0) {
     const extraCmdId = existingPending?.cmdId || null;
+    appendRtcDiag("SIREN_CANCEL", `Cancelling pending siren cmds`, { extraCmdId, queuedCount: queuedSirenCmds.length });
     clearPendingSiren(dev.id);
     state.pendingSirenMap.set(dev.id, {
       checking: false,
@@ -2885,6 +3189,7 @@ async function handleSirenToggleClick() {
           dev.sirenActive = realActive;
         }
       } catch (_) {}
+      appendRtcDiag("SIREN_CANCEL_OK", `Withdrew pending siren cmds; realActive=${realActive}`);
       clearPendingSiren(dev.id);
       state.sirenOverrideMap.set(dev.id, { value: realActive, setAtMs: Date.now() });
       renderSelectedDeviceDetails();
@@ -2894,6 +3199,7 @@ async function handleSirenToggleClick() {
           : "🚨 Pending siren request withdrawn — device will not ring when it comes online."
       );
     } catch (err) {
+      appendRtcDiag("SIREN_CANCEL_ERR", "Cancel siren failed", err);
       clearPendingSiren(dev.id);
       renderSelectedDeviceDetails();
       showToast(formatFirestoreError(err));
@@ -2902,6 +3208,7 @@ async function handleSirenToggleClick() {
   }
 
   if (dev.commandsFrozen) {
+    appendRtcDiag("SIREN_BLOCKED", "Commands frozen on device");
     notifyCommandsFrozen();
     return;
   }
@@ -2931,7 +3238,9 @@ async function handleSirenToggleClick() {
     if (snap.exists()) {
       serverActive = Boolean(snap.data().sirenActive);
     }
+    appendRtcDiag("SIREN_CHECK", `Server sirenActive=${serverActive} (prevUi=${prevUiActive})`);
   } catch (err) {
+    appendRtcDiag("SIREN_CHECK_ERR", "Server siren state read failed", err);
     clearPendingSiren(dev.id);
     renderSelectedDeviceDetails();
     showToast(formatFirestoreError(err));
@@ -2959,6 +3268,7 @@ async function handleSirenToggleClick() {
   const timeoutId = setTimeout(() => {
     const active = state.pendingSirenMap.get(dev.id);
     if (active && active.cmdId === cmdId && !active.cancelling) {
+      appendRtcDiag("SIREN_TIMEOUT", `No siren confirmation after 20s for ${cmdId} (target=${targetActive})`);
       // Keep Pending visible so user can click again to cancel while device is offline!
       renderSelectedDeviceDetails();
       showToast(
@@ -2999,10 +3309,17 @@ async function sendCommand(
   const dev = getSelectedDevice();
   if (!dev || !state.user) return false;
   if (dev.commandsFrozen) {
+    appendRtcDiag("CMD_BLOCKED", `sendCommand(${type}) blocked: commandsFrozen=true`);
     notifyCommandsFrozen();
     return false;
   }
   const cmdId = customCmdId || genId("cmd");
+  appendRtcDiag("CMD_SEND", `Writing ${type} (${cmdId})`, {
+    stream: String(stream).slice(0, 40),
+    boolValue: Boolean(boolValue),
+    intValue: Math.round(Number(intValue) || 0),
+    textValue: String(textValue).slice(0, 80)
+  });
   try {
     await setDoc(doc(db, "devices", dev.id, "commands", cmdId), {
       ownerUid: dev.ownerUid,
@@ -3020,11 +3337,13 @@ async function sendCommand(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
+    appendRtcDiag("CMD_WRITTEN", `${type} (${cmdId}) saved to Firestore`);
     if (!silentToast) {
       showToast(state.lang === "BN" ? `কমান্ড পাঠানো হয়েছে: ${type}` : `Sent: ${type}`);
     }
     return true;
   } catch (err) {
+    appendRtcDiag("CMD_WRITE_ERR", `${type} (${cmdId}) write failed`, err);
     showToast(formatFirestoreError(err));
     return false;
   }
@@ -3145,6 +3464,9 @@ function updateRtcStatusPill() {
 }
 
 function stopWebRtcSession(clearRemoteViews = false) {
+  if (state.rtcSessionId) {
+    appendRtcDiag("RTC_STOP", `Stopping session ${state.rtcSessionId} (mode=${state.rtcMode}, state=${state.rtcConnState}, clear=${clearRemoteViews})`);
+  }
   if (state.rtcTimeoutId) {
     clearTimeout(state.rtcTimeoutId);
     state.rtcTimeoutId = null;
@@ -3164,6 +3486,7 @@ function stopWebRtcSession(clearRemoteViews = false) {
   state.rtcMode = "IDLE";
   state.rtcConnState = "IDLE";
   state.rtcConnectedOnce = false;
+  state.rtcSsFrameCount = 0;
   state.rtcAppliedCandidates.clear();
   state.rtcSentCandCount = 0;
   state.rtcPendingTransfers.clear();
@@ -3210,6 +3533,10 @@ function handleWebRtcDataMessage(text) {
     switch (json.kind) {
       case "SCREENSHOT_FRAME": {
         if (json.b64) {
+          state.rtcSsFrameCount = (state.rtcSsFrameCount || 0) + 1;
+          if (state.rtcSsFrameCount === 1 || state.rtcSsFrameCount % 15 === 0) {
+            appendRtcDiag("DC_MSG", `SCREENSHOT_FRAME #${state.rtcSsFrameCount} b64Len=${json.b64.length}`);
+          }
           if (state.rtcTimeoutId) {
             clearTimeout(state.rtcTimeoutId);
             state.rtcTimeoutId = null;
@@ -3232,6 +3559,7 @@ function handleWebRtcDataMessage(text) {
       }
       case "HIGHLIGHT_FRAME": {
         if (json.b64) {
+          appendRtcDiag("DC_MSG", `HIGHLIGHT_FRAME received b64Len=${json.b64.length}`);
           if (state.rtcDataTimeoutId) {
             clearTimeout(state.rtcDataTimeoutId);
             state.rtcDataTimeoutId = null;
@@ -3248,6 +3576,7 @@ function handleWebRtcDataMessage(text) {
       }
       case "PRE_REC_START": {
         const total = Math.max(1, Math.min(250, Number(json.totalChunks || 1)));
+        appendRtcDiag("DC_MSG", `PRE_REC_START id=${json.id} type=${json.mediaType} chunks=${total} bytes=${json.sizeBytes}`);
         state.rtcPendingTransfers.set(json.id, {
           id: json.id,
           mediaType: json.mediaType || "SCREENSHOT",
@@ -3261,12 +3590,19 @@ function handleWebRtcDataMessage(text) {
       }
       case "PRE_REC_CHUNK": {
         const tr = state.rtcPendingTransfers.get(json.id);
-        if (!tr) break;
+        if (!tr) {
+          appendRtcDiag("DC_WARN", `PRE_REC_CHUNK for unknown id=${json.id} idx=${json.idx}`);
+          break;
+        }
         const idx = Number(json.idx);
+        if (idx === 0) {
+          appendRtcDiag("DC_MSG", `PRE_REC_CHUNK first chunk arrived id=${json.id}`);
+        }
         if (idx >= 0 && idx < tr.totalChunks) {
           tr.chunks[idx] = String(json.data || "");
         }
         if (tr.chunks.every((c) => c !== null)) {
+          appendRtcDiag("DC_DONE", `PRE_REC complete id=${tr.id} type=${tr.mediaType} chunks=${tr.totalChunks}`);
           state.rtcPendingTransfers.delete(tr.id);
           if (state.rtcDataTimeoutId) {
             clearTimeout(state.rtcDataTimeoutId);
@@ -3292,14 +3628,19 @@ function handleWebRtcDataMessage(text) {
         }
         break;
       }
+      default:
+        appendRtcDiag("DC_MSG", `Unknown DC kind=${json.kind}`);
     }
-  } catch (_) {}
+  } catch (err) {
+    appendRtcDiag("DC_PARSE_ERR", "Failed parsing DataChannel message", err);
+  }
 }
 
 function attachWebRtcDataChannel(dc, sessionId) {
   state.rtcDc = dc;
   dc.onopen = () => {
     if (state.rtcSessionId !== sessionId) return;
+    appendRtcDiag("DC_OPEN", `DataChannel '${dc.label}' OPEN for ${sessionId}`);
     if (state.rtcTimeoutId) {
       clearTimeout(state.rtcTimeoutId);
       state.rtcTimeoutId = null;
@@ -3308,6 +3649,12 @@ function attachWebRtcDataChannel(dc, sessionId) {
     state.rtcConnState = "CONNECTED";
     updateRtcStatusPill();
     if (state.activeTab === "LIVE_VIEW") renderLiveStream(null);
+  };
+  dc.onclose = () => {
+    appendRtcDiag("DC_CLOSE", `DataChannel '${dc.label}' closed (${sessionId})`);
+  };
+  dc.onerror = (ev) => {
+    appendRtcDiag("DC_ERR", `DataChannel '${dc.label}' error (${sessionId})`, ev?.error || ev?.message || "dc error");
   };
   dc.onmessage = (ev) => {
     if (typeof ev.data === "string") {
@@ -3326,15 +3673,35 @@ async function startWebRtcSession({
   onTimeoutOrFail
 }) {
   stopWebRtcSession(false);
+  state.rtcDiagStartMs = Date.now();
   const sessionId = genId("rtc");
   state.rtcDeviceId = device.id;
   state.rtcSessionId = sessionId;
   state.rtcMode = mode;
   state.rtcConnState = "CONNECTING";
   state.rtcConnectedOnce = false;
+  state.rtcSsFrameCount = 0;
   state.rtcAppliedCandidates.clear();
   state.rtcSentCandCount = 0;
   updateRtcStatusPill();
+
+  appendRtcDiag("RTC_START", `Session ${sessionId} mode=${mode} dev=${device.id} (v${device.appVersionName || "?"}/${device.appVersionCode || 0})`, {
+    fps,
+    qualityPct,
+    bitrateKbps,
+    useFront,
+    online: device.online,
+    effectiveOnline: isDeviceOnline(device),
+    frozen: !!device.commandsFrozen
+  });
+
+  if (typeof RTCPeerConnection === "undefined") {
+    appendRtcDiag("RTC_ERR", "RTCPeerConnection is NOT supported in this browser!");
+    state.rtcConnState = "FAILED";
+    updateRtcStatusPill();
+    if (onTimeoutOrFail) onTimeoutOrFail();
+    return sessionId;
+  }
 
   const pc = new RTCPeerConnection({
     iceServers: [
@@ -3354,6 +3721,7 @@ async function startWebRtcSession({
   const dc = pc.createDataChannel("atr_data", { ordered: true });
   attachWebRtcDataChannel(dc, sessionId);
   pc.ondatachannel = (ev) => {
+    appendRtcDiag("RTC_DC_REMOTE", `Remote DataChannel '${ev.channel?.label}' received`);
     if (ev.channel) attachWebRtcDataChannel(ev.channel, sessionId);
   };
 
@@ -3361,22 +3729,53 @@ async function startWebRtcSession({
   const needAudio = ["CAMERA_BACK", "CAMERA_FRONT", "SCREEN", "AUDIO_ONLY"].includes(mode);
   if (needVideo) pc.addTransceiver("video", { direction: "recvonly" });
   if (needAudio) pc.addTransceiver("audio", { direction: "recvonly" });
+  appendRtcDiag("RTC_TRANSCEIVER", `needVideo=${needVideo} needAudio=${needAudio}`);
 
   let resolveSessionDoc = null;
   const sessionDocReady = new Promise((r) => { resolveSessionDoc = r; });
   const pendingIceRemote = [];
   let remoteDescSet = false;
   let failFired = false;
-  const fireFailOnce = () => {
+  let lastSessionStatus = "";
+  const fireFailOnce = (reason = "FAIL") => {
     if (!failFired) {
       failFired = true;
+      appendRtcDiag("RTC_FAIL", `Triggering failure callback (${reason}) sig=${pc.signalingState} iceGather=${pc.iceGatheringState} iceConn=${pc.iceConnectionState} conn=${pc.connectionState} remoteAnswer=${remoteDescSet} sentCands=${state.rtcSentCandCount} remoteCands=${state.rtcAppliedCandidates.size}`);
+      collectRtcStatsSummary(pc, sessionId, reason);
       if (onTimeoutOrFail) onTimeoutOrFail();
     }
   };
 
+  pc.onsignalingstatechange = () => {
+    if (state.rtcSessionId !== sessionId) return;
+    appendRtcDiag("RTC_SIG_STATE", pc.signalingState);
+  };
+
+  pc.onicegatheringstatechange = () => {
+    if (state.rtcSessionId !== sessionId) return;
+    appendRtcDiag("RTC_ICE_GATHER", pc.iceGatheringState);
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (state.rtcSessionId !== sessionId) return;
+    appendRtcDiag("RTC_CONN_STATE", pc.connectionState);
+  };
+
+  pc.onicecandidateerror = (ev) => {
+    if (state.rtcSessionId !== sessionId) return;
+    appendRtcDiag("ICE_ERR", `STUN/ICE error code=${ev.errorCode} ${ev.errorText || ""}`, ev.url || "");
+  };
+
   pc.onicecandidate = async (ev) => {
-    if (!ev.candidate || !ev.candidate.candidate || state.rtcSessionId !== sessionId || state.rtcSentCandCount >= 40) return;
+    if (state.rtcSessionId !== sessionId) return;
+    if (!ev.candidate) {
+      appendRtcDiag("ICE_LOCAL_END", `Local ICE gathering finished (sent=${state.rtcSentCandCount})`);
+      return;
+    }
+    if (!ev.candidate.candidate || state.rtcSentCandCount >= 40) return;
     state.rtcSentCandCount++;
+    const idx = state.rtcSentCandCount;
+    appendRtcDiag("ICE_LOCAL", `#${idx} ${summarizeIceCandidate(ev.candidate.candidate)}`);
     const candJson = JSON.stringify({
       sdpMid: ev.candidate.sdpMid ?? "0",
       sdpMLineIndex: ev.candidate.sdpMLineIndex ?? 0,
@@ -3387,13 +3786,17 @@ async function startWebRtcSession({
     updateDoc(doc(db, "devices", device.id, "rtc_sessions", sessionId), {
       adminCandidates: arrayUnion(candJson),
       updatedAt: serverTimestamp()
-    }).catch(() => {});
+    }).catch((err) => {
+      appendRtcDiag("ICE_LOCAL_DB_ERR", `Failed uploading local candidate #${idx}`, err);
+    });
   };
 
   pc.ontrack = (ev) => {
     if (state.rtcSessionId !== sessionId) return;
     const track = ev.track;
     const iceConnected = pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed";
+    appendRtcDiag("RTC_TRACK", `ontrack kind=${track.kind} ready=${track.readyState} muted=${track.muted} ice=${pc.iceConnectionState}`);
+    track.onunmute = () => appendRtcDiag("RTC_TRACK_UNMUTE", `${track.kind} unmuted!`);
     if (track.kind === "video") {
       const vid = $("live-webrtc-video");
       const img = $("live-frame-img");
@@ -3403,7 +3806,9 @@ async function startWebRtcSession({
       if (vid) {
         vid.srcObject = new MediaStream([track]);
         vid.classList.remove("hidden");
-        vid.play().catch(() => {});
+        vid.onloadedmetadata = () => appendRtcDiag("RTC_VIDEO_META", `Video decoded ${vid.videoWidth}x${vid.videoHeight}`);
+        vid.onplaying = () => appendRtcDiag("RTC_VIDEO_PLAY", `Video playing!`);
+        vid.play().catch((e) => appendRtcDiag("RTC_VIDEO_PLAY_ERR", "vid.play() rejected", e));
       }
       if (iceConnected) {
         state.rtcConnectedOnce = true;
@@ -3419,7 +3824,7 @@ async function startWebRtcSession({
       if (aud) {
         aud.srcObject = new MediaStream([track]);
         aud.muted = !state.listenLiveAudio;
-        if (state.listenLiveAudio) aud.play().catch(() => {});
+        if (state.listenLiveAudio) aud.play().catch((e) => appendRtcDiag("RTC_AUDIO_PLAY_ERR", "aud.play() rejected", e));
       }
       if (mode === "AUDIO_ONLY" && iceConnected) {
         state.rtcConnectedOnce = true;
@@ -3435,7 +3840,9 @@ async function startWebRtcSession({
 
   pc.oniceconnectionstatechange = () => {
     if (state.rtcSessionId !== sessionId) return;
-    if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+    const st = pc.iceConnectionState;
+    appendRtcDiag("RTC_ICE_CONN", `iceConnectionState -> ${st}`);
+    if (st === "connected" || st === "completed") {
       if (state.rtcTimeoutId) {
         clearTimeout(state.rtcTimeoutId);
         state.rtcTimeoutId = null;
@@ -3443,8 +3850,9 @@ async function startWebRtcSession({
       state.rtcConnectedOnce = true;
       state.rtcConnState = "CONNECTED";
       updateRtcStatusPill();
+      collectRtcStatsSummary(pc, sessionId, `ICE_${st.toUpperCase()}`);
       if (state.activeTab === "LIVE_VIEW") renderLiveStream(null);
-    } else if (pc.iceConnectionState === "failed") {
+    } else if (st === "failed") {
       if (!state.rtcConnectedOnce) {
         if (state.rtcTimeoutId) {
           clearTimeout(state.rtcTimeoutId);
@@ -3452,20 +3860,26 @@ async function startWebRtcSession({
         }
         state.rtcConnState = "FAILED";
         updateRtcStatusPill();
-        fireFailOnce();
+        fireFailOnce("ICE_FAILED");
+      } else {
+        collectRtcStatsSummary(pc, sessionId, "ICE_FAILED_AFTER_CONNECT");
       }
+    } else if (st === "disconnected") {
+      collectRtcStatsSummary(pc, sessionId, "ICE_DISCONNECTED");
     }
   };
 
   try {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    const offerStr = String(offer.sdp || "");
+    appendRtcDiag("RTC_OFFER", `Created offer len=${offerStr.length} hasV=${offerStr.includes("m=video")} hasA=${offerStr.includes("m=audio")} hasDC=${offerStr.includes("m=application")}`);
     await setDoc(doc(db, "devices", device.id, "rtc_sessions", sessionId), {
       ownerUid: device.ownerUid,
       adminUid: state.user.uid,
       mode,
       status: "OFFERING",
-      offerSdp: String(offer.sdp || "").slice(0, 32000),
+      offerSdp: offerStr.slice(0, 32000),
       answerSdp: "",
       adminCandidates: [],
       receiverCandidates: [],
@@ -3477,43 +3891,75 @@ async function startWebRtcSession({
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
+    appendRtcDiag("RTC_DB_OFFER", `Published rtc_sessions/${sessionId} (status=OFFERING)`);
     resolveSessionDoc();
 
-    state.rtcUnsubSession = onSnapshot(doc(db, "devices", device.id, "rtc_sessions", sessionId), async (snap) => {
-      if (!snap.exists() || state.rtcSessionId !== sessionId) return;
-      const data = snap.data();
-      if (!remoteDescSet && data.answerSdp) {
-        remoteDescSet = true;
-        try {
-          await pc.setRemoteDescription({ type: "answer", sdp: data.answerSdp });
-          while (pendingIceRemote.length > 0) {
-            const c = pendingIceRemote.shift();
-            pc.addIceCandidate(c).catch(() => {});
-          }
-        } catch (_) {}
-      }
-      const recCands = Array.isArray(data.receiverCandidates) ? data.receiverCandidates : [];
-      for (const cStr of recCands) {
-        if (state.rtcAppliedCandidates.has(cStr)) continue;
-        state.rtcAppliedCandidates.add(cStr);
-        try {
-          const parsed = JSON.parse(cStr);
-          if (!parsed.candidate) continue;
-          const iceCand = new RTCIceCandidate({
-            sdpMid: parsed.sdpMid,
-            sdpMLineIndex: Number(parsed.sdpMLineIndex ?? 0),
-            candidate: parsed.candidate
+    state.rtcUnsubSession = onSnapshot(
+      doc(db, "devices", device.id, "rtc_sessions", sessionId),
+      async (snap) => {
+        if (state.rtcSessionId !== sessionId) return;
+        if (!snap.exists()) {
+          appendRtcDiag("RTC_DB_SNAP", `Session doc ${sessionId} does NOT exist / deleted`);
+          return;
+        }
+        const data = snap.data();
+        if (data.status && data.status !== lastSessionStatus) {
+          lastSessionStatus = data.status;
+          appendRtcDiag("RTC_DB_STATUS", `status -> ${data.status}`, {
+            hasAnswer: Boolean(data.answerSdp),
+            recCands: Array.isArray(data.receiverCandidates) ? data.receiverCandidates.length : 0,
+            adminCands: Array.isArray(data.adminCandidates) ? data.adminCandidates.length : 0
           });
-          if (remoteDescSet) pc.addIceCandidate(iceCand).catch(() => {});
-          else pendingIceRemote.push(iceCand);
-        } catch (_) {}
+        }
+        if (!remoteDescSet && data.answerSdp) {
+          remoteDescSet = true;
+          const ansLen = String(data.answerSdp).length;
+          appendRtcDiag("RTC_ANSWER_RX", `Received answerSdp len=${ansLen}`);
+          try {
+            await pc.setRemoteDescription({ type: "answer", sdp: data.answerSdp });
+            appendRtcDiag("RTC_ANSWER_OK", `setRemoteDescription(answer) succeeded; flushing ${pendingIceRemote.length} queued ICE`);
+            while (pendingIceRemote.length > 0) {
+              const c = pendingIceRemote.shift();
+              pc.addIceCandidate(c).catch((err) => appendRtcDiag("ICE_REM_ADD_ERR", "Queued addIceCandidate failed", err));
+            }
+          } catch (err) {
+            appendRtcDiag("RTC_ANSWER_ERR", "setRemoteDescription(answer) failed", err);
+          }
+        }
+        const recCands = Array.isArray(data.receiverCandidates) ? data.receiverCandidates : [];
+        for (const cStr of recCands) {
+          if (state.rtcAppliedCandidates.has(cStr)) continue;
+          state.rtcAppliedCandidates.add(cStr);
+          try {
+            const parsed = JSON.parse(cStr);
+            if (!parsed.candidate) continue;
+            const cIdx = state.rtcAppliedCandidates.size;
+            appendRtcDiag("ICE_REMOTE", `#${cIdx} ${summarizeIceCandidate(parsed.candidate)}`);
+            const iceCand = new RTCIceCandidate({
+              sdpMid: parsed.sdpMid,
+              sdpMLineIndex: Number(parsed.sdpMLineIndex ?? 0),
+              candidate: parsed.candidate
+            });
+            if (remoteDescSet) {
+              pc.addIceCandidate(iceCand).catch((err) => appendRtcDiag("ICE_REM_ADD_ERR", `addIceCandidate #${cIdx} failed`, err));
+            } else {
+              pendingIceRemote.push(iceCand);
+            }
+          } catch (err) {
+            appendRtcDiag("ICE_REM_PARSE_ERR", "Failed parsing receiverCandidate", err);
+          }
+        }
+      },
+      (err) => {
+        appendRtcDiag("RTC_DB_ERR", `rtc_sessions/${sessionId} listener error`, err);
       }
-    });
-  } catch (_) {
+    );
+  } catch (err) {
+    appendRtcDiag("RTC_INIT_ERR", `Offer/publish failed for ${sessionId}`, err);
     resolveSessionDoc();
     state.rtcConnState = "FAILED";
     updateRtcStatusPill();
-    fireFailOnce();
+    fireFailOnce("INIT_EXCEPTION");
     return sessionId;
   }
 
@@ -3522,7 +3968,7 @@ async function startWebRtcSession({
     if (state.rtcSessionId === sessionId && !state.rtcConnectedOnce) {
       state.rtcConnState = "TIMEOUT";
       updateRtcStatusPill();
-      fireFailOnce();
+      fireFailOnce(`TIMEOUT_${connectTimeoutMs}ms`);
     }
   }, connectTimeoutMs);
 
@@ -3533,6 +3979,7 @@ function startWebRtcLiveFlow(mode, { useFront = false, fps = null, qualityPct = 
   const dev = getSelectedDevice();
   if (!dev || !state.user) return;
   if (dev.commandsFrozen) {
+    appendRtcDiag("LIVE_BLOCKED", `startWebRtcLiveFlow(${mode}) blocked: commandsFrozen=true`);
     notifyCommandsFrozen();
     return;
   }
@@ -3559,12 +4006,21 @@ function startWebRtcLiveFlow(mode, { useFront = false, fps = null, qualityPct = 
     cmdStream = "AUDIO_ONLY";
   }
 
+  appendRtcDiag("LIVE_FLOW", `Requested live mode=${mode} cmd=${cmdType}(${cmdStream})`, {
+    fps: finalFps,
+    qual: finalQual,
+    kbps: finalKbps
+  });
+
   const triggerBackupLive = async () => {
+    appendRtcDiag("BACKUP_LIVE_GO", `User accepted Backup #2 fallback for ${mode}`);
     const okAuth = await ensureBackupSignedInInteractive();
+    appendRtcDiag("BACKUP_AUTH", `ensureBackupSignedInInteractive -> ${okAuth} user=${backupAuth.currentUser?.email || "none"}`);
     if (!okAuth) return;
     stopWebRtcSession(false);
     state.useBackupLiveDeviceId = dev.id;
     syncActiveTabResources(dev.id);
+    renderLiveStream(null);
     await sendCommand(cmdType, {
       stream: cmdStream,
       intValue: finalQual,
@@ -3593,7 +4049,10 @@ function startWebRtcLiveFlow(mode, { useFront = false, fps = null, qualityPct = 
       );
     }
   }).then((sessionId) => {
-    if (state.rtcSessionId !== sessionId || state.rtcConnState === "FAILED") return;
+    if (state.rtcSessionId !== sessionId || state.rtcConnState === "FAILED") {
+      appendRtcDiag("LIVE_CMD_SKIP", `Skipped sending ${cmdType} because session ${sessionId} already aborted (${state.rtcConnState})`);
+      return;
+    }
     renderLiveStream(null);
     sendCommand(cmdType, {
       stream: cmdStream,
@@ -3610,14 +4069,18 @@ function triggerCaptureWebRtcFirst(type, stream) {
   const dev = getSelectedDevice();
   if (!dev || !state.user) return;
   if (dev.commandsFrozen) {
+    appendRtcDiag("CAP_BLOCKED", `triggerCaptureWebRtcFirst(${type}, ${stream}) blocked: commandsFrozen=true`);
     notifyCommandsFrozen();
     return;
   }
   const bn = state.lang === "BN";
   const backupStream = stream ? `${stream}_RETRY_BACKUP` : "RETRY_BACKUP";
+  appendRtcDiag("CAP_FLOW", `Capture requested: ${type} stream=${stream}`);
 
   const triggerBackupCapture = async () => {
+    appendRtcDiag("BACKUP_CAP_GO", `User accepted Backup #2 capture for ${type}/${backupStream}`);
     const okAuth = await ensureBackupSignedInInteractive();
+    appendRtcDiag("BACKUP_AUTH", `ensureBackupSignedInInteractive -> ${okAuth} user=${backupAuth.currentUser?.email || "none"}`);
     if (!okAuth) return;
     if (stream === "HIGHLIGHT") {
       state.useBackupHighlightDeviceId = dev.id;
@@ -3641,6 +4104,7 @@ function triggerCaptureWebRtcFirst(type, stream) {
   const askFallback = () => {
     if (fallbackShown) return;
     fallbackShown = true;
+    appendRtcDiag("CAP_FALLBACK", `Showing Backup #2 prompt for ${type}/${stream}`);
     showBackupFallbackModal(
       bn ? "WebRTC কানেক্ট করা যায়নি" : "WebRTC Connection Failed",
       bn
@@ -3651,8 +4115,12 @@ function triggerCaptureWebRtcFirst(type, stream) {
   };
 
   if (state.rtcDc && state.rtcDc.readyState === "open" && state.rtcDeviceId === dev.id) {
+    appendRtcDiag("CAP_REUSE_DC", `Reusing open DataChannel for ${type}/${stream}`);
     if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
-    state.rtcDataTimeoutId = setTimeout(askFallback, 22000);
+    state.rtcDataTimeoutId = setTimeout(() => {
+      appendRtcDiag("CAP_DATA_TIMEOUT", `Reused DC timed out after 22s waiting for ${type}/${stream}`);
+      askFallback();
+    }, 22000);
     sendCommand(type, { stream, boolValue: true, textValue: "RTC:" });
     return;
   }
@@ -3675,6 +4143,7 @@ function triggerCaptureWebRtcFirst(type, stream) {
     if (state.rtcSessionId !== sessionId || state.rtcConnState === "FAILED") return;
     if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
     state.rtcDataTimeoutId = setTimeout(() => {
+      appendRtcDiag("CAP_DATA_TIMEOUT", `DATA_ONLY capture timed out after 24s for ${type}/${stream} (${sessionId})`);
       if (state.rtcMode === "DATA_ONLY") stopWebRtcSession(false);
       askFallback();
     }, 24000);
@@ -4704,6 +5173,8 @@ function bindEvents() {
       showToast(state.lang === "BN" ? "অডিট লগ রিফ্রেশ হয়েছে" : "Audit logs refreshed");
     };
   }
+  if ($("btn-copy-rtc-log")) $("btn-copy-rtc-log").onclick = copyFullRtcDiag;
+  if ($("btn-clear-rtc-log")) $("btn-clear-rtc-log").onclick = clearRtcDiag;
 
   // Slide-over Updater Drawer (Three-Bar Menu)
   const openUpdaterDrawer = () => {

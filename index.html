@@ -720,6 +720,22 @@
               </div>
             </div>
           </div>
+
+          <!-- ALWAYS-ACCESSIBLE WEBRTC & COMMAND DIAGNOSTIC LOG PANEL -->
+          <div id="rtc-diag-card" class="glass-card glow-cyan stack-xs rtc-diag-card">
+            <div class="row-between wrap-gap">
+              <div class="row-gap wrap-gap">
+                <h3 id="lbl-rtc-diag-title" class="card-title">🩺 WebRTC &amp; কমান্ড লাইভ লগ</h3>
+                <span id="rtc-diag-count" class="pill-badge badge-cyan mono">0 lines</span>
+              </div>
+              <div class="row-gap wrap-gap">
+                <button id="btn-copy-rtc-log" class="btn btn-primary btn-mini" type="button">📋 সব লগ কপি</button>
+                <button id="btn-clear-rtc-log" class="btn-mini btn-mini-danger" type="button">🗑️ Clear</button>
+              </div>
+            </div>
+            <p id="lbl-rtc-diag-hint" class="card-desc">WebRTC বা অ্যালার্ম টেস্ট করার পর "সব লগ কপি" চেপে পুরো রিপোর্টটি পাঠাতে পারেন।</p>
+            <pre id="rtc-diag-log-box" class="rtc-diag-log-box mono">Waiting for WebRTC / Command activity...</pre>
+          </div>
         </div>
       </section>
     </div>
