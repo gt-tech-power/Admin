@@ -736,6 +736,209 @@ async function copyFullRtcDiag() {
   }
 }
 
+// ---------------- DIAGNOSTIC LOGGER (WEBRTC + COMMANDS + SIREN + BACKUP #2) ----------------
+function formatDiagTimestamp(nowMs) {
+  const d = new Date(nowMs);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  const ms = String(d.getMilliseconds()).padStart(3, "0");
+  const delta = state.rtcDiagStartMs > 0 ? `+${((nowMs - state.rtcDiagStartMs) / 1000).toFixed(2)}s` : "+0.00s";
+  return `${hh}:${mm}:${ss}.${ms} ${delta}`;
+}
+
+function renderRtcDiagPanel() {
+  const box = $("rtc-diag-log-box");
+  const countEl = $("rtc-diag-count");
+  if (countEl) countEl.textContent = `${state.rtcDiagLogs.length} lines`;
+  if (!box) return;
+  if (state.rtcDiagLogs.length === 0) {
+    box.textContent = state.lang === "BN"
+      ? "এখনো কোনো লগ নেই — WebRTC (ক্যামেরা/স্ক্রিন/স্ক্রিনশট) বা অ্যালার্ম বাটনে ক্লিক করুন..."
+      : "Waiting for WebRTC / Command / Siren activity...";
+  } else {
+    box.textContent = state.rtcDiagLogs.join("\n");
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function appendRtcDiag(tag, message, detail = null) {
+  const now = Date.now();
+  if (!state.rtcDiagStartMs) state.rtcDiagStartMs = now;
+  let extra = "";
+  if (detail !== null && detail !== undefined) {
+    try {
+      if (detail instanceof Error) {
+        extra = ` | err=${detail.code ? `${detail.code}: ` : ""}${detail.message || detail}`;
+      } else if (typeof detail === "string") {
+        extra = ` | ${detail}`;
+      } else {
+        extra = ` | ${JSON.stringify(detail)}`;
+      }
+    } catch (_) {
+      extra = ` | ${String(detail)}`;
+    }
+    if (extra.length > 260) extra = `${extra.slice(0, 260)}...`;
+  }
+  const line = `[${formatDiagTimestamp(now)}] [${tag}] ${message}${extra}`;
+  state.rtcDiagLogs.push(line);
+  if (state.rtcDiagLogs.length > 450) {
+    state.rtcDiagLogs.splice(0, state.rtcDiagLogs.length - 450);
+  }
+  if (tag.includes("ERR") || tag.includes("FAIL") || tag.includes("TIMEOUT")) {
+    console.warn(line);
+  } else {
+    console.info(line);
+  }
+  renderRtcDiagPanel();
+}
+
+function clearRtcDiag() {
+  state.rtcDiagLogs = [];
+  state.rtcDiagStartMs = 0;
+  renderRtcDiagPanel();
+  showToast(state.lang === "BN" ? "ডায়াগনস্টিক লগ ক্লিয়ার হয়েছে" : "Diagnostic log cleared");
+}
+
+function summarizeIceCandidate(candStr) {
+  const s = String(candStr || "").trim();
+  if (!s) return "empty";
+  const parts = s.split(/\s+/);
+  // Format: candidate:<foundation> <component> <protocol> <priority> <ip> <port> typ <type> ...
+  const proto = parts[2] || "?";
+  const ip = parts[4] || "?";
+  const port = parts[5] || "?";
+  const typIdx = parts.indexOf("typ");
+  const typ = typIdx >= 0 && parts[typIdx + 1] ? parts[typIdx + 1] : "?";
+  const isMdns = ip.endsWith(".local");
+  let raddr = "";
+  const rIdx = parts.indexOf("raddr");
+  if (rIdx >= 0 && parts[rIdx + 1]) {
+    raddr = ` raddr=${parts[rIdx + 1]}:${parts[rIdx + 3] || "?"}`;
+  }
+  return `${proto} typ=${typ} ${ip}:${port}${isMdns ? " [mDNS]" : ""}${raddr}`;
+}
+
+async function collectRtcStatsSummary(pc, sessionId, reason) {
+  if (!pc) return;
+  try {
+    const stats = await pc.getStats();
+    const localCands = new Map();
+    const remoteCands = new Map();
+    const pairs = [];
+    const rtp = [];
+    const dcs = [];
+    stats.forEach((rep) => {
+      if (rep.type === "local-candidate") {
+        localCands.set(rep.id, `${rep.protocol || "?"}/${rep.candidateType || "?"} ${rep.address || rep.ip || "?"}:${rep.port || "?"}`);
+      } else if (rep.type === "remote-candidate") {
+        remoteCands.set(rep.id, `${rep.protocol || "?"}/${rep.candidateType || "?"} ${rep.address || rep.ip || "?"}:${rep.port || "?"}`);
+      } else if (rep.type === "candidate-pair") {
+        pairs.push(rep);
+      } else if (rep.type === "inbound-rtp") {
+        rtp.push(rep);
+      } else if (rep.type === "data-channel") {
+        dcs.push(rep);
+      }
+    });
+    const interestingPairs = pairs.filter(
+      (p) => p.nominated || p.selected || p.state === "succeeded" || p.state === "in-progress" || p.state === "failed"
+    );
+    const pairSummary = interestingPairs.slice(0, 6).map((p) => {
+      const lc = localCands.get(p.localCandidateId) || p.localCandidateId || "?";
+      const rc = remoteCands.get(p.remoteCandidateId) || p.remoteCandidateId || "?";
+      return `${p.state}${p.nominated ? "*" : ""}(${lc} -> ${rc}, tx=${p.bytesSent || 0}B, rx=${p.bytesReceived || 0}B)`;
+    });
+    const rtpSummary = rtp.map(
+      (r) => `${r.kind}:rx=${r.bytesReceived || 0}B,pkts=${r.packetsReceived || 0},dec=${r.framesDecoded || 0},lost=${r.packetsLost || 0}`
+    );
+    const dcSummary = dcs.map(
+      (d) => `${d.label}:${d.state}(rxMsg=${d.messagesReceived || 0},rx=${d.bytesReceived || 0}B)`
+    );
+    appendRtcDiag("RTC_STATS", `${reason} (${sessionId}) totalPairs=${pairs.length}`, {
+      pairs: pairSummary,
+      rtp: rtpSummary,
+      dc: dcSummary
+    });
+  } catch (err) {
+    appendRtcDiag("RTC_STATS_ERR", `getStats failed (${sessionId})`, err);
+  }
+}
+
+function buildFullRtcDiagReport() {
+  const dev = getSelectedDevice();
+  const pc = state.rtcPc;
+  const dc = state.rtcDc;
+  const hbMs = dev ? getHeartbeatMs(dev) : 0;
+  const hbAgeSec = hbMs > 0 ? Math.round((Date.now() - hbMs) / 1000) : null;
+  const net = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const header = [
+    "=== ATR STORE WEB ADMIN DIAGNOSTIC REPORT ===",
+    `GeneratedAt: ${new Date().toISOString()} (${new Date().toLocaleString()})`,
+    `Origin: ${window.location.href}`,
+    `Online: ${navigator.onLine} | Net: ${net ? `${net.effectiveType || "?"} dl=${net.downlink || "?"}Mbps rtt=${net.rtt || "?"}ms` : "unknown"}`,
+    `UserAgent: ${navigator.userAgent}`,
+    `WebRTC API: RTCPeerConnection=${typeof RTCPeerConnection !== "undefined"} | MediaSource=${typeof MediaSource !== "undefined"}`,
+    `AdminAuth: ${state.user ? `${state.user.email || state.user.uid} (${state.user.uid})` : "SIGNED_OUT"}`,
+    `BackupAuth(#2): ${backupAuth.currentUser ? `${backupAuth.currentUser.email || backupAuth.currentUser.uid} (${backupAuth.currentUser.uid})` : "NOT_SIGNED_IN"}`,
+    dev
+      ? `SelectedDevice: id=${dev.id} name="${dev.deviceName || ""}" model="${dev.deviceModel || ""}" ver=v${dev.appVersionName || "?"}(${dev.appVersionCode || 0}) online=${dev.online} effectiveOnline=${isDeviceOnline(dev)} hbAgeSec=${hbAgeSec} paused=${!!dev.pausedByOwner} frozen=${!!dev.commandsFrozen} siren=${!!dev.sirenActive} flash=${!!dev.flashlightOn} screenOn=${dev.screenOn !== false} locked=${!!dev.deviceLocked} netType=${dev.networkType || "?"}`
+      : "SelectedDevice: NONE",
+    `CurrentRtcState: mode=${state.rtcMode} conn=${state.rtcConnState} session=${state.rtcSessionId || "none"} connectedOnce=${state.rtcConnectedOnce} sentCands=${state.rtcSentCandCount} remoteApplied=${state.rtcAppliedCandidates.size} backupLiveDev=${state.useBackupLiveDeviceId || "none"}`,
+    pc
+      ? `PeerConnection: sig=${pc.signalingState} iceGather=${pc.iceGatheringState} iceConn=${pc.iceConnectionState} conn=${pc.connectionState} dc=${dc ? `${dc.label}:${dc.readyState}` : "none"}`
+      : "PeerConnection: NONE",
+    `RecentCommands(${state.recentCommands.length}): ${
+      state.recentCommands.slice(0, 8).map((c) => {
+        const age = c.createdAt?.seconds ? `${Math.round(Date.now() / 1000 - c.createdAt.seconds)}s` : "?s";
+        return `${c.type}[${c.status}](stream=${c.stream || "-"},txt=${(c.textValue || "").slice(0, 28)},age=${age},res=${(c.resultMessage || "").slice(0, 30)})`;
+      }).join(" ; ") || "none"
+    }`,
+    "--- TIMELINE LOGS ---",
+    state.rtcDiagLogs.length > 0 ? state.rtcDiagLogs.join("\n") : "(no events captured yet)"
+  ];
+  return header.join("\n");
+}
+
+async function copyFullRtcDiag() {
+  const report = buildFullRtcDiagReport();
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(report);
+      copied = true;
+    }
+  } catch (_) {}
+  if (!copied) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = report;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      copied = document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch (_) {}
+  }
+  if (copied) {
+    showToast(
+      state.lang === "BN"
+        ? `✓ ডায়াগনস্টিক রিপোর্ট কপি হয়েছে (${state.rtcDiagLogs.length} লাইন)! এখানে পেস্ট করুন।`
+        : `✓ Copied diagnostic report (${state.rtcDiagLogs.length} lines)!`
+    );
+  } else {
+    showToast(
+      state.lang === "BN"
+        ? "কপি করতে পারেনি — লগ বক্স থেকে ম্যানুয়ালি কপি করুন।"
+        : "Clipboard blocked — please copy from the log box manually."
+    );
+  }
+}
+
 function formatBytes(bytes) {
   const b = Number(bytes) || 0;
   if (b < 1024) return `${b} B`;
@@ -800,6 +1003,8 @@ function formatFirestoreError(err) {
 function isDeviceOnline(dev) {
   if (!dev || dev.online !== true) return false;
   if (state.pingOfflineSet.has(dev.id)) return false;
+  const mode = dev.autoSyncMode || "NEVER";
+  if (mode !== "EVERY_10_MIN") return true;
   const hbMs = getHeartbeatMs(dev);
   if (hbMs <= 0) return false;
   return (Date.now() - hbMs) <= 1500000;
@@ -4093,7 +4298,7 @@ function triggerCaptureWebRtcFirst(type, stream) {
     });
     if (stream !== "HIGHLIGHT") {
       setTimeout(() => {
-        if (state.selectedDeviceId === dev.id && state.activeTab === "PRE_RECORDED") {
+        if (state.selectedDeviceId === dev.id) {
           loadPreRecordedOnce(dev.id);
         }
       }, 3800);
@@ -5173,6 +5378,8 @@ function bindEvents() {
       showToast(state.lang === "BN" ? "অডিট লগ রিফ্রেশ হয়েছে" : "Audit logs refreshed");
     };
   }
+  if ($("btn-copy-rtc-log")) $("btn-copy-rtc-log").onclick = copyFullRtcDiag;
+  if ($("btn-clear-rtc-log")) $("btn-clear-rtc-log").onclick = clearRtcDiag;
   if ($("btn-copy-rtc-log")) $("btn-copy-rtc-log").onclick = copyFullRtcDiag;
   if ($("btn-clear-rtc-log")) $("btn-clear-rtc-log").onclick = clearRtcDiag;
 
