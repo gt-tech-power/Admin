@@ -558,19 +558,71 @@ html, body {
 }
 
 .top-navbar {
+  position: sticky;
+  top: 8px;
+  z-index: 45;
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
-  padding: 14px 18px;
+  padding: 12px 16px;
+  background: rgba(8, 20, 42, 0.84);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
 }
 
 .navbar-left, .navbar-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
+}
+
+.nav-pairing-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.18);
+  transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.nav-pairing-pill:hover {
+  background: rgba(56, 189, 248, 0.26);
+  border-color: var(--electric-cyan);
+}
+
+.nav-pairing-pill:active {
+  transform: scale(0.96);
+}
+
+.nav-pairing-pill.hidden {
+  display: none;
+}
+
+.nav-pairing-label {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.nav-pairing-digits {
+  color: var(--electric-cyan);
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.nav-pairing-copy {
+  font-size: 0.85rem;
 }
 
 .mini-shield {
@@ -649,6 +701,17 @@ html, body {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.12s ease;
+}
+
+.pairing-code-box:hover {
+  background: rgba(12, 28, 60, 0.72);
+  border-color: var(--electric-cyan);
+}
+
+.pairing-code-box:active {
+  transform: scale(0.99);
 }
 
 .pairing-code-left, .pairing-code-right {

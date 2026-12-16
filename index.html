@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3.3" />
 </head>
 <body>
   <div class="aurora-bg" aria-hidden="true">
@@ -50,12 +50,12 @@
         </svg>
       </div>
       <h1 class="brand-title">ShieldSync</h1>
-      <p id="auth-tagline" class="brand-subtitle"></p>
+      <p id="auth-tagline" class="brand-subtitle">স্বচ্ছ ও সম্মতি-ভিত্তিক ওয়েব অ্যাডমিন কন্ট্রোল প্যানেল</p>
     </section>
 
     <section class="glass-card auth-card glow-blue">
-      <h2 id="auth-title" class="card-title"></h2>
-      <p id="auth-subtitle" class="card-desc"></p>
+      <h2 id="auth-title" class="card-title">আপনার অ্যাডমিন Google অ্যাকাউন্ট দিয়ে লগইন করুন</h2>
+      <p id="auth-subtitle" class="card-desc">অ্যান্ড্রয়েড অ্যাপের মতোই একই লাইভ Firebase সার্ভারে যুক্ত থাকবে। আপনার নির্দিষ্ট কোড দিয়ে যেকোনো রিসিভার ফোন যোগ ও কন্ট্রোল করুন।</p>
       <div id="env-warning-box" class="env-warning-box hidden"></div>
       <div id="auth-error-box" class="error-box hidden"></div>
 
@@ -64,15 +64,15 @@
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
             <path fill="currentColor" d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27c3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10c5.35 0 9.25-3.67 9.25-9.09c0-1.15-.15-1.81-.15-1.81Z"/>
           </svg>
-          <span id="btn-google-signin-text"></span>
+          <span id="btn-google-signin-text">Google দিয়ে সাইন ইন করুন</span>
         </button>
         <button id="btn-google-redirect" class="btn btn-outline btn-full hidden" type="button">
-          <span id="btn-google-redirect-text"></span>
+          <span id="btn-google-redirect-text">পপ-আপ ব্লক হলে Redirect দিয়ে সাইন ইন করুন</span>
         </button>
       </div>
 
       <details class="local-help-accordion">
-        <summary id="local-help-summary"></summary>
+        <summary id="local-help-summary">লোকাল সার্ভার ও ক্রোমে Google Sign-In সমস্যার সমাধান</summary>
         <div id="local-help-body" class="local-help-body"></div>
       </details>
     </section>
@@ -92,22 +92,27 @@
         </button>
         <div class="mini-shield">S</div>
         <div>
-          <div id="nav-admin-title" class="nav-title"></div>
+          <div id="nav-admin-title" class="nav-title">অ্যাডমিন প্যানেল (Web)</div>
           <div id="nav-admin-email" class="nav-email mono"></div>
         </div>
       </div>
       <div class="navbar-right">
+        <button id="nav-pairing-pill" class="nav-pairing-pill hidden" type="button" title="Copy Pairing Code">
+          <span id="nav-pairing-label" class="nav-pairing-label">কোড:</span>
+          <span id="nav-pairing-code-value" class="nav-pairing-digits mono">------</span>
+          <span class="nav-pairing-copy">📋</span>
+        </button>
         <button id="btn-backup-auth" class="btn-mini hidden" type="button">🔑 Backup #2 Sign-In</button>
         <div class="pill-badge badge-emerald desktop-only">
           <span class="dot-online"></span>
-          <span id="nav-live-sync-label">Live Sync</span>
+          <span id="nav-live-sync-label">লাইভ সিঙ্ক</span>
         </div>
         <div class="segmented-lang" role="group" aria-label="Language">
           <button class="lang-btn active" data-lang="BN" type="button">বাংলা</button>
           <button class="lang-btn" data-lang="EN" type="button">EN</button>
         </div>
         <button id="btn-signout" class="btn btn-danger-ghost" type="button">
-          <span id="btn-signout-text"></span>
+          <span id="btn-signout-text">সাইন আউট</span>
         </button>
       </div>
     </header>
@@ -118,21 +123,21 @@
         <section class="glass-card glow-blue">
           <div class="row-between">
             <div>
-              <h2 id="lbl-add-device" class="card-title"></h2>
-              <p id="lbl-pairing-desc" class="card-desc"></p>
+              <h2 id="lbl-add-device" class="card-title">ডিভাইস যুক্ত করুন</h2>
+              <p id="lbl-pairing-desc" class="card-desc">আপনার অ্যাকাউন্টের স্থায়ী কোড — এই একটি কোড দিয়েই যত ইচ্ছা রিসিভার ফোন যুক্ত করতে পারবেন।</p>
             </div>
             <button id="btn-generate-code" class="btn btn-primary shrink-0" type="button">
-              <span id="btn-generate-code-text"></span>
+              <span id="btn-generate-code-text">+ নতুন কোড</span>
             </button>
           </div>
 
-          <div id="pairing-code-display" class="pairing-code-box hidden">
+          <div id="pairing-code-display" class="pairing-code-box hidden" title="Tap to copy code">
             <div class="pairing-code-left">
               <span class="code-icon">#</span>
               <span id="pairing-code-value" class="pairing-code-digits mono">------</span>
             </div>
             <div class="pairing-code-right">
-              <span id="pairing-code-timer" class="pill-badge badge-emerald mono">10:00</span>
+              <span id="pairing-code-timer" class="pill-badge badge-emerald">স্থায়ী • সব ডিভাইস</span>
               <button id="btn-copy-code" class="btn-mini" type="button">Copy</button>
             </div>
           </div>
@@ -895,6 +900,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=3.3"></script>
 </body>
 </html>

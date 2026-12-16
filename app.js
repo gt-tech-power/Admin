@@ -52,6 +52,7 @@ const backupFirebaseConfig = {
 
 const DATABASE_ID = "ai-studio-android-shieldsy-2fb6aa4d-0326-4e6e-a000-a610993e91ac";
 const SPARK_FREE_STORAGE_BYTES = 1024 * 1024 * 1024; // 1 GiB Spark Free Tier
+const PERMANENT_PAIRING_EXPIRES_MS = 4102444800000; // Year 2100 permanent multi-device pairing
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -70,7 +71,7 @@ const STRINGS = {
   BN: {
     tagline: "স্বচ্ছ ও সম্মতি-ভিত্তিক ওয়েব অ্যাডমিন কন্ট্রোল প্যানেল",
     authTitle: "আপনার অ্যাডমিন Google অ্যাকাউন্ট দিয়ে লগইন করুন",
-    authSubtitle: "অ্যান্ড্রয়েড অ্যাপের মতোই একই লাইভ Firebase সার্ভারে যুক্ত থাকবে। কোড তৈরি করে যেকোনো রিসিভার ফোন যোগ ও কন্ট্রোল করুন।",
+    authSubtitle: "অ্যান্ড্রয়েড অ্যাপের মতোই একই লাইভ Firebase সার্ভারে যুক্ত থাকবে। আপনার নির্দিষ্ট কোড দিয়ে যেকোনো রিসিভার ফোন যোগ ও কন্ট্রোল করুন।",
     signInGoogle: "Google দিয়ে সাইন ইন করুন",
     signInRedirect: "পপ-আপ ব্লক হলে Redirect দিয়ে সাইন ইন করুন",
     localHelpSummary: "লোকাল সার্ভার ও ক্রোমে Google Sign-In সমস্যার সমাধান",
@@ -82,10 +83,12 @@ const STRINGS = {
     signOut: "সাইন আউট",
     liveSync: "লাইভ সিঙ্ক",
     addDevice: "ডিভাইস যুক্ত করুন",
-    pairingDesc: "রিসিভার ফোনে এই ৬-ডিজিটের কোডটি বসালে সেটি স্থায়ীভাবে আপনার অ্যাকাউন্টে যুক্ত হবে (১০ মিনিট মেয়াদ):",
+    pairingDesc: "আপনার অ্যাকাউন্টের স্থায়ী কোড — এই একটি কোড দিয়েই যত ইচ্ছা রিসিভার ফোন যুক্ত করতে পারবেন। নতুন কোড বানালে আগেরটি বাতিল হবে।",
     generateCode: "+ নতুন কোড",
+    pairingBadgePerm: "স্থায়ী • সব ডিভাইস",
+    navPairingLabel: "কোড:",
     myDevices: "আমার ডিভাইসসমূহ",
-    noDevices: "এখনো কোনো ডিভাইস যুক্ত নেই। উপরে '+ নতুন কোড' চেপে রিসিভার অ্যাপে কোড দিন।",
+    noDevices: "এখনো কোনো ডিভাইস যুক্ত নেই। উপরের স্থায়ী কোডটি রিসিভার অ্যাপে বসালেই যুক্ত হবে।",
     selectDeviceTitle: "একটি ডিভাইস নির্বাচন করুন",
     selectDeviceDesc: "বাম পাশের তালিকা থেকে যেকোনো যুক্ত ডিভাইস সিলেক্ট করলে রিমোট কন্ট্রোল, লাইভ ভিউ, প্রি-রেকর্ডড, লোকেশন ও অ্যানালিটিক্স দেখাবে।",
     tabs: {
@@ -277,10 +280,12 @@ const STRINGS = {
     signOut: "Sign Out",
     liveSync: "Live Sync",
     addDevice: "Add Device",
-    pairingDesc: "Enter this 6-digit code in the Receiver app to permanently link it to your Gmail (valid 10 min):",
+    pairingDesc: "Your account's permanent pairing code — link unlimited Receiver phones with this single code. Generating a new one invalidates the old code.",
     generateCode: "+ New Code",
+    pairingBadgePerm: "Permanent • Unlimited",
+    navPairingLabel: "Code:",
     myDevices: "My Devices",
-    noDevices: "No paired devices yet. Click '+ New Code' above and enter it in the Receiver app.",
+    noDevices: "No paired devices yet. Enter your permanent code above in the Receiver app to link.",
     selectDeviceTitle: "Select a Device",
     selectDeviceDesc: "Pick any paired Receiver device on the left to open remote controls, live view, pre-recorded captures, location, and analytics.",
     tabs: {
@@ -482,6 +487,7 @@ const state = {
   sirenOverrideMap: new Map(),
   pairingCode: null,
   pairingTimerInterval: null,
+  pairingEnsurePromise: null,
   appRelease: null,
   releaseHistory: [],
   pickedApk: null,
@@ -525,12 +531,18 @@ const state = {
 
 // ---------------- HELPERS ----------------
 const $ = (id) => document.getElementById(id);
+const setText = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+const setHtml = (id, val) => { const el = $(id); if (el) el.innerHTML = val; };
+const setPlaceholder = (id, val) => { const el = $(id); if (el) el.placeholder = val; };
+const on = (id, prop, fn) => { const el = $(id); if (el) el[prop] = fn; };
 
 function showToast(msg) {
-  $("toast-message").textContent = msg;
-  $("toast-banner").classList.remove("hidden");
+  setText("toast-message", msg);
+  const banner = $("toast-banner");
+  if (!banner) return;
+  banner.classList.remove("hidden");
   clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => $("toast-banner").classList.add("hidden"), 4200);
+  showToast._t = setTimeout(() => banner.classList.add("hidden"), 4200);
 }
 
 // ---------------- DIAGNOSTIC LOGGER (WEBRTC + COMMANDS + SIREN + BACKUP #2) ----------------
@@ -1122,183 +1134,187 @@ function checkLocalEnvironment() {
 }
 
 function applyTranslations() {
-  const t = STRINGS[state.lang] || STRINGS.BN;
-  document.documentElement.lang = state.lang === "BN" ? "bn" : "en";
+  try {
+    const t = STRINGS[state.lang] || STRINGS.BN;
+    document.documentElement.lang = state.lang === "BN" ? "bn" : "en";
 
-  document.querySelectorAll(".lang-btn").forEach((b) => {
-    b.classList.toggle("active", b.dataset.lang === state.lang);
-  });
+    document.querySelectorAll(".lang-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.lang === state.lang);
+    });
 
-  $("auth-tagline").textContent = t.tagline;
-  $("auth-title").textContent = t.authTitle;
-  $("auth-subtitle").textContent = t.authSubtitle;
-  $("btn-google-signin-text").textContent = t.signInGoogle;
-  $("btn-google-redirect-text").textContent = t.signInRedirect;
-  $("local-help-summary").textContent = t.localHelpSummary;
-  $("local-help-body").innerHTML = t.localHelpBody;
+    setText("auth-tagline", t.tagline);
+    setText("auth-title", t.authTitle);
+    setText("auth-subtitle", t.authSubtitle);
+    setText("btn-google-signin-text", t.signInGoogle);
+    setText("btn-google-redirect-text", t.signInRedirect);
+    setText("local-help-summary", t.localHelpSummary);
+    setHtml("local-help-body", t.localHelpBody);
 
-  $("nav-admin-title").textContent = t.adminTitle;
-  $("nav-live-sync-label").textContent = t.liveSync;
-  $("btn-signout-text").textContent = t.signOut;
-  $("lbl-add-device").textContent = t.addDevice;
-  $("lbl-pairing-desc").textContent = t.pairingDesc;
-  $("btn-generate-code-text").textContent = t.generateCode;
-  $("lbl-my-devices").textContent = t.myDevices;
-  $("lbl-select-device-title").textContent = t.selectDeviceTitle;
-  $("lbl-select-device-desc").textContent = t.selectDeviceDesc;
+    setText("nav-admin-title", t.adminTitle);
+    setText("nav-live-sync-label", t.liveSync);
+    setText("btn-signout-text", t.signOut);
+    setText("nav-pairing-label", t.navPairingLabel);
+    setText("lbl-add-device", t.addDevice);
+    setText("lbl-pairing-desc", t.pairingDesc);
+    setText("btn-generate-code-text", t.generateCode);
+    setText("pairing-code-timer", t.pairingBadgePerm);
+    setText("lbl-my-devices", t.myDevices);
+    setText("lbl-select-device-title", t.selectDeviceTitle);
+    setText("lbl-select-device-desc", t.selectDeviceDesc);
 
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.textContent = t.tabs[btn.dataset.tab] || btn.dataset.tab;
-  });
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.textContent = t.tabs[btn.dataset.tab] || btn.dataset.tab;
+    });
 
-  $("lbl-flashlight").textContent = t.flashlight;
-  $("lbl-lock").textContent = t.lockScreen;
-  $("lbl-siren").textContent = t.siren;
-  $("lbl-sync").textContent = t.syncNow;
-  $("lbl-connectivity-title").textContent = t.connectivityTitle;
-  $("lbl-wifi").textContent = t.wifi;
-  $("lbl-mobile-data").textContent = t.mobileData;
-  $("lbl-bluetooth").textContent = t.bluetooth;
-  $("lbl-connectivity-os-note").textContent = t.connectivityOsNote;
-  $("lbl-vol-media").textContent = t.volMedia;
-  $("lbl-vol-ring").textContent = t.volRing;
-  $("lbl-brightness").textContent = t.brightness;
-  $("lbl-tts-title").textContent = t.ttsTitle;
-  $("input-tts").placeholder = t.ttsHint;
-  $("btn-send-tts").textContent = t.sendSpeech;
-  $("lbl-lost-title").textContent = t.lostTitle;
-  $("input-lost-msg").placeholder = t.lostHint;
-  $("lbl-draw-title").textContent = t.drawTitle;
-  $("lbl-draw-hint").textContent = t.drawHint;
-  $("btn-highlight-shot-sync").textContent = t.highlightSync;
-  $("btn-clear-highlight").textContent = t.clearHighlight;
+    setText("lbl-flashlight", t.flashlight);
+    setText("lbl-lock", t.lockScreen);
+    setText("lbl-siren", t.siren);
+    setText("lbl-sync", t.syncNow);
+    setText("lbl-connectivity-title", t.connectivityTitle);
+    setText("lbl-wifi", t.wifi);
+    setText("lbl-mobile-data", t.mobileData);
+    setText("lbl-bluetooth", t.bluetooth);
+    setText("lbl-connectivity-os-note", t.connectivityOsNote);
+    setText("lbl-vol-media", t.volMedia);
+    setText("lbl-vol-ring", t.volRing);
+    setText("lbl-brightness", t.brightness);
+    setText("lbl-tts-title", t.ttsTitle);
+    setPlaceholder("input-tts", t.ttsHint);
+    setText("btn-send-tts", t.sendSpeech);
+    setText("lbl-lost-title", t.lostTitle);
+    setPlaceholder("input-lost-msg", t.lostHint);
+    setText("lbl-draw-title", t.drawTitle);
+    setText("lbl-draw-hint", t.drawHint);
+    setText("btn-highlight-shot-sync", t.highlightSync);
+    setText("btn-clear-highlight", t.clearHighlight);
 
-  $("lbl-live-title").textContent = t.liveTitle;
-  $("lbl-mic-level").textContent = t.micLevel;
-  $("btn-toggle-live-audio").textContent = state.listenLiveAudio ? t.muteLiveAudio : t.listenLiveAudio;
-  $("btn-req-screen").textContent = t.reqScreen;
-  $("btn-stop-stream").textContent = t.stopStream;
-  $("btn-cam-back").textContent = t.camBack;
-  $("btn-cam-front").textContent = t.camFront;
-  $("lbl-stream-quality").textContent = t.streamQuality;
-  $("lbl-stat-battery").textContent = t.battery;
-  $("lbl-stat-ram").textContent = t.ram;
-  $("lbl-stat-storage").textContent = t.storage;
-  $("lbl-stat-location").textContent = t.location;
+    setText("lbl-live-title", t.liveTitle);
+    setText("lbl-mic-level", t.micLevel);
+    setText("btn-toggle-live-audio", state.listenLiveAudio ? t.muteLiveAudio : t.listenLiveAudio);
+    setText("btn-req-screen", t.reqScreen);
+    setText("btn-stop-stream", t.stopStream);
+    setText("btn-cam-back", t.camBack);
+    setText("btn-cam-front", t.camFront);
+    setText("lbl-stream-quality", t.streamQuality);
+    setText("lbl-stat-battery", t.battery);
+    setText("lbl-stat-ram", t.ram);
+    setText("lbl-stat-storage", t.storage);
+    setText("lbl-stat-location", t.location);
 
-  $("lbl-prerec-title").textContent = t.prerecTitle;
-  $("lbl-prerec-notice").textContent = t.prerecNotice;
-  $("lbl-storage-meter-1").textContent = t.storageMeter;
-  $("lbl-storage-meter-2").textContent = t.storageMeter;
-  $("btn-prerec-screenshot").textContent = t.takeScreenshot;
-  $("btn-prerec-cam-back").textContent = t.takeBackPhoto;
-  $("btn-prerec-cam-front").textContent = t.takeFrontPhoto;
+    setText("lbl-prerec-title", t.prerecTitle);
+    setText("lbl-prerec-notice", t.prerecNotice);
+    setText("lbl-storage-meter-1", t.storageMeter);
+    setText("lbl-storage-meter-2", t.storageMeter);
+    setText("btn-prerec-screenshot", t.takeScreenshot);
+    setText("btn-prerec-cam-back", t.takeBackPhoto);
+    setText("btn-prerec-cam-front", t.takeFrontPhoto);
 
-  $("lbl-loc-section-title").textContent = t.locSectionTitle;
-  $("lbl-loc-section-desc").textContent = t.locSectionDesc;
-  $("lbl-loc-updated-at").textContent = t.locUpdatedAt;
-  $("btn-refresh-location").textContent = t.refreshLocation;
-  $("btn-open-maps").textContent = t.openMaps;
+    setText("lbl-loc-section-title", t.locSectionTitle);
+    setText("lbl-loc-section-desc", t.locSectionDesc);
+    setText("lbl-loc-updated-at", t.locUpdatedAt);
+    setText("btn-refresh-location", t.refreshLocation);
+    setText("btn-open-maps", t.openMaps);
 
-  $("lbl-live-speed").textContent = t.liveSpeed;
-  $("lbl-dl-speed").textContent = t.dlSpeed;
-  $("lbl-ul-speed").textContent = t.ulSpeed;
-  $("lbl-calendar-title").textContent = t.calendarTitle;
-  $("lbl-daily-data").textContent = t.dailyData;
-  $("lbl-total-screen-time").textContent = t.totalScreenTime;
-  $("lbl-wifi-dl").textContent = t.wifiDl;
-  $("lbl-wifi-ul").textContent = t.wifiUl;
-  $("lbl-mob-dl").textContent = t.mobDl;
-  $("lbl-mob-ul").textContent = t.mobUl;
-  $("lbl-total-today").textContent = t.totalToday;
-  $("lbl-retention-title").textContent = t.retentionTitle;
-  $("lbl-app-usage").textContent = t.appUsage;
+    setText("lbl-live-speed", t.liveSpeed);
+    setText("lbl-dl-speed", t.dlSpeed);
+    setText("lbl-ul-speed", t.ulSpeed);
+    setText("lbl-calendar-title", t.calendarTitle);
+    setText("lbl-daily-data", t.dailyData);
+    setText("lbl-total-screen-time", t.totalScreenTime);
+    setText("lbl-wifi-dl", t.wifiDl);
+    setText("lbl-wifi-ul", t.wifiUl);
+    setText("lbl-mob-dl", t.mobDl);
+    setText("lbl-mob-ul", t.mobUl);
+    setText("lbl-total-today", t.totalToday);
+    setText("lbl-retention-title", t.retentionTitle);
+    setText("lbl-app-usage", t.appUsage);
 
-  $("lbl-uninstall-title").textContent = t.uninstallTitle;
-  $("lbl-uninstall-desc").textContent = t.uninstallDesc;
-  $("lbl-perm-health").textContent = t.permHealth;
-  $("btn-unlink-device").textContent = t.unlinkDevice;
-  $("lbl-cmd-control-title").textContent = t.cmdControlTitle;
-  $("btn-clear-stop-cmds").textContent = t.clearStopCmds;
-  $("btn-resume-cmds").textContent = t.resumeCmds;
-  $("lbl-recent-cmds").textContent = t.recentCmds;
-  $("lbl-cmds-autoclean-hint").textContent = t.cmdsAutoCleanHint;
-  $("lbl-audit-logs").textContent = t.auditLogs;
-  $("lbl-logs-keep10-hint").textContent = t.logsKeep10Hint;
-  $("btn-clear-cmds").textContent = t.clearAllLogs;
-  $("btn-clear-logs").textContent = t.clearAllLogs;
-  if ($("btn-refresh-prerec")) $("btn-refresh-prerec").textContent = t.refreshBtn;
-  if ($("btn-refresh-usage")) $("btn-refresh-usage").textContent = t.refreshBtn;
-  if ($("btn-sync-14d-history")) $("btn-sync-14d-history").textContent = t.sync14dBtn;
-  if ($("btn-refresh-logs")) $("btn-refresh-logs").textContent = t.refreshBtn;
+    setText("lbl-uninstall-title", t.uninstallTitle);
+    setText("lbl-uninstall-desc", t.uninstallDesc);
+    setText("lbl-perm-health", t.permHealth);
+    setText("btn-unlink-device", t.unlinkDevice);
+    setText("lbl-cmd-control-title", t.cmdControlTitle);
+    setText("btn-clear-stop-cmds", t.clearStopCmds);
+    setText("btn-resume-cmds", t.resumeCmds);
+    setText("lbl-recent-cmds", t.recentCmds);
+    setText("lbl-cmds-autoclean-hint", t.cmdsAutoCleanHint);
+    setText("lbl-audit-logs", t.auditLogs);
+    setText("lbl-logs-keep10-hint", t.logsKeep10Hint);
+    setText("btn-clear-cmds", t.clearAllLogs);
+    setText("btn-clear-logs", t.clearAllLogs);
+    setText("btn-refresh-prerec", t.refreshBtn);
+    setText("btn-refresh-usage", t.refreshBtn);
+    setText("btn-sync-14d-history", t.sync14dBtn);
+    setText("btn-refresh-logs", t.refreshBtn);
 
-  if ($("btn-online-check-sync")) {
-    $("btn-online-check-sync").textContent = state.onlineCheckInProgress ? t.onlineCheckRunning : t.onlineCheckSync;
+    setText("btn-online-check-sync", state.onlineCheckInProgress ? t.onlineCheckRunning : t.onlineCheckSync);
+    setText("lbl-autosync-title", t.autoSyncTitle);
+    setText("lbl-autosync-desc", t.autoSyncDesc);
+    setText("btn-autosync-never", t.autoSyncNever);
+    setText("btn-autosync-10m", t.autoSync10m);
+    setText("lbl-granular-sync-title", t.granularSyncTitle);
+    setText("btn-gsync-flash", t.gsyncFlash);
+    setText("btn-gsync-bat", t.gsyncBat);
+    setText("btn-gsync-screen", t.gsyncScreen);
+    setText("btn-gsync-loc", t.gsyncLoc);
+    setText("btn-gsync-usage", t.gsyncUsage);
+    setText("lbl-ssview-title", t.ssViewTitle);
+    setText("lbl-ssview-desc", t.ssViewDesc);
+    setText("btn-screenshot-view", t.ssViewStart);
+    setText("lbl-ss-fps", t.ssFpsLabel);
+    setText("lbl-ss-quality", t.ssQualityLabel);
+    setText("btn-fallback-no", t.fallbackNo);
+    setText("btn-fallback-yes", t.fallbackYes);
+    setText("lbl-rtc-diag-title", t.rtcDiagTitle);
+    setText("lbl-rtc-diag-hint", t.rtcDiagHint);
+    setText("btn-copy-rtc-log", t.copyRtcLog);
+    setText("btn-clear-rtc-log", t.clearRtcLog);
+    renderRtcDiagPanel();
+    updateBackupAuthButton();
+
+    setText("lbl-global-updater-title", t.updaterTitle);
+    setText("lbl-global-updater-sub", t.updaterSub);
+    setText("lbl-upd-latest-badge", t.updaterLatestBadge);
+    setText("btn-upd-pick-apk", t.updaterPickApk);
+    setText("lbl-upd-gh-setup-title", t.updaterGhSetupTitle);
+    setText("lbl-upd-repo", t.updaterRepo);
+    setText("lbl-upd-gh-token", t.updaterGhToken);
+    setText("btn-upd-save-gh-token", t.updaterSaveGhToken);
+    setText("btn-upd-create-token", t.updaterCreateToken);
+    setText("lbl-upd-gh-hint", t.updaterGhHint);
+    setText("lbl-upd-manual-summary", t.updaterManualSummary);
+    setText("btn-upd-fetch-github", t.updaterFetchGh);
+    setText("btn-upd-open-github", t.updaterOpenGh);
+    setText("lbl-upd-ver-name", t.updaterVerName);
+    setText("lbl-upd-ver-code", t.updaterVerCode);
+    setText("lbl-upd-apk-url", t.updaterApkUrl);
+    setText("lbl-upd-notes", t.updaterNotes);
+    setText("btn-upd-save-release", t.updaterSave);
+    setText("lbl-upd-history-title", t.updaterHistoryTitle);
+    setText("lbl-upd-select-devices", t.updaterSelectDevices);
+    setText("btn-upd-select-all", t.updaterSelectAll);
+    setText("btn-upd-select-outdated", t.updaterSelectOutdated);
+    setText("lbl-upd-auto-prompt", t.updaterAutoPrompt);
+    setText("btn-upd-batch-download", t.updaterBatchDl);
+    setText("btn-upd-batch-install", t.updaterBatchInst);
+
+    setText("lbl-det-screen-title", t.detScreenTitle);
+    setText("lbl-det-upd-title", t.detUpdTitle);
+    setText("lbl-det-installed-ver", t.detInstalledVer);
+    setText("lbl-det-target-ver", t.detTargetVer);
+    setText("lbl-det-auto-prompt", t.detAutoPrompt);
+    setText("btn-det-download-update", t.detDlBtn);
+    setText("btn-det-install-prompt", t.detInstBtn);
+
+    checkLocalEnvironment();
+    renderDevicesList();
+    renderGlobalUpdaterSection();
+    renderSelectedDeviceDetails();
+    renderDailyUsage();
+    renderPreRecordedList();
+  } catch (err) {
+    console.error("applyTranslations error:", err);
   }
-  if ($("lbl-autosync-title")) $("lbl-autosync-title").textContent = t.autoSyncTitle;
-  if ($("lbl-autosync-desc")) $("lbl-autosync-desc").textContent = t.autoSyncDesc;
-  if ($("btn-autosync-never")) $("btn-autosync-never").textContent = t.autoSyncNever;
-  if ($("btn-autosync-10m")) $("btn-autosync-10m").textContent = t.autoSync10m;
-  if ($("lbl-granular-sync-title")) $("lbl-granular-sync-title").textContent = t.granularSyncTitle;
-  if ($("btn-gsync-flash")) $("btn-gsync-flash").textContent = t.gsyncFlash;
-  if ($("btn-gsync-bat")) $("btn-gsync-bat").textContent = t.gsyncBat;
-  if ($("btn-gsync-screen")) $("btn-gsync-screen").textContent = t.gsyncScreen;
-  if ($("btn-gsync-loc")) $("btn-gsync-loc").textContent = t.gsyncLoc;
-  if ($("btn-gsync-usage")) $("btn-gsync-usage").textContent = t.gsyncUsage;
-  if ($("lbl-ssview-title")) $("lbl-ssview-title").textContent = t.ssViewTitle;
-  if ($("lbl-ssview-desc")) $("lbl-ssview-desc").textContent = t.ssViewDesc;
-  if ($("btn-screenshot-view")) $("btn-screenshot-view").textContent = t.ssViewStart;
-  if ($("lbl-ss-fps")) $("lbl-ss-fps").textContent = t.ssFpsLabel;
-  if ($("lbl-ss-quality")) $("lbl-ss-quality").textContent = t.ssQualityLabel;
-  if ($("btn-fallback-no")) $("btn-fallback-no").textContent = t.fallbackNo;
-  if ($("btn-fallback-yes")) $("btn-fallback-yes").textContent = t.fallbackYes;
-  if ($("lbl-rtc-diag-title")) $("lbl-rtc-diag-title").textContent = t.rtcDiagTitle;
-  if ($("lbl-rtc-diag-hint")) $("lbl-rtc-diag-hint").textContent = t.rtcDiagHint;
-  if ($("btn-copy-rtc-log")) $("btn-copy-rtc-log").textContent = t.copyRtcLog;
-  if ($("btn-clear-rtc-log")) $("btn-clear-rtc-log").textContent = t.clearRtcLog;
-  renderRtcDiagPanel();
-  updateBackupAuthButton();
-
-  $("lbl-global-updater-title").textContent = t.updaterTitle;
-  $("lbl-global-updater-sub").textContent = t.updaterSub;
-  $("lbl-upd-latest-badge").textContent = t.updaterLatestBadge;
-  $("btn-upd-pick-apk").textContent = t.updaterPickApk;
-  $("lbl-upd-gh-setup-title").textContent = t.updaterGhSetupTitle;
-  $("lbl-upd-repo").textContent = t.updaterRepo;
-  $("lbl-upd-gh-token").textContent = t.updaterGhToken;
-  $("btn-upd-save-gh-token").textContent = t.updaterSaveGhToken;
-  $("btn-upd-create-token").textContent = t.updaterCreateToken;
-  $("lbl-upd-gh-hint").textContent = t.updaterGhHint;
-  $("lbl-upd-manual-summary").textContent = t.updaterManualSummary;
-  $("btn-upd-fetch-github").textContent = t.updaterFetchGh;
-  $("btn-upd-open-github").textContent = t.updaterOpenGh;
-  $("lbl-upd-ver-name").textContent = t.updaterVerName;
-  $("lbl-upd-ver-code").textContent = t.updaterVerCode;
-  $("lbl-upd-apk-url").textContent = t.updaterApkUrl;
-  $("lbl-upd-notes").textContent = t.updaterNotes;
-  $("btn-upd-save-release").textContent = t.updaterSave;
-  $("lbl-upd-history-title").textContent = t.updaterHistoryTitle;
-  $("lbl-upd-select-devices").textContent = t.updaterSelectDevices;
-  $("btn-upd-select-all").textContent = t.updaterSelectAll;
-  $("btn-upd-select-outdated").textContent = t.updaterSelectOutdated;
-  $("lbl-upd-auto-prompt").textContent = t.updaterAutoPrompt;
-  $("btn-upd-batch-download").textContent = t.updaterBatchDl;
-  $("btn-upd-batch-install").textContent = t.updaterBatchInst;
-
-  $("lbl-det-screen-title").textContent = t.detScreenTitle;
-  $("lbl-det-upd-title").textContent = t.detUpdTitle;
-  $("lbl-det-installed-ver").textContent = t.detInstalledVer;
-  $("lbl-det-target-ver").textContent = t.detTargetVer;
-  $("lbl-det-auto-prompt").textContent = t.detAutoPrompt;
-  $("btn-det-download-update").textContent = t.detDlBtn;
-  $("btn-det-install-prompt").textContent = t.detInstBtn;
-
-  checkLocalEnvironment();
-  renderDevicesList();
-  renderGlobalUpdaterSection();
-  renderSelectedDeviceDetails();
-  renderDailyUsage();
-  renderPreRecordedList();
 }
 
 // ---------------- AUTH ----------------
@@ -2832,45 +2848,186 @@ function renderAuditLogs(logs) {
 }
 
 // ---------------- FIRESTORE ACTIONS ----------------
+function displayPairingCode(code) {
+  if (!code) return;
+  const t = STRINGS[state.lang] || STRINGS.BN;
+  state.pairingCode = { code, expiresAtMs: PERMANENT_PAIRING_EXPIRES_MS };
+  clearInterval(state.pairingTimerInterval);
+  setText("pairing-code-value", code);
+  setText("pairing-code-timer", t.pairingBadgePerm);
+  $("pairing-code-display")?.classList.remove("hidden");
+  setText("nav-pairing-code-value", code);
+  $("nav-pairing-pill")?.classList.remove("hidden");
+}
+
+function clearPairingCodeUi() {
+  clearInterval(state.pairingTimerInterval);
+  state.pairingCode = null;
+  state.pairingEnsurePromise = null;
+  setText("pairing-code-value", "------");
+  setText("nav-pairing-code-value", "------");
+  $("pairing-code-display")?.classList.add("hidden");
+  $("nav-pairing-pill")?.classList.add("hidden");
+}
+
+async function copyCurrentPairingCode() {
+  const code = state.pairingCode?.code || $("pairing-code-value")?.textContent || "";
+  if (!code || code === "------") return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(code);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = code;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    }
+    showToast(state.lang === "BN" ? `কোড কপি হয়েছে: ${code}` : `Copied pairing code: ${code}`);
+  } catch (_) {}
+}
+
+async function findUnused6DigitCode(excludeCode = null) {
+  for (let i = 0; i < 8; i++) {
+    const cand = String(Math.floor(100000 + Math.random() * 899999));
+    if (excludeCode && cand === excludeCode) continue;
+    try {
+      let snap;
+      try {
+        snap = await getDocFromServer(doc(db, "pairing_codes", cand));
+      } catch (_) {
+        snap = await getDoc(doc(db, "pairing_codes", cand));
+      }
+      if (!snap.exists()) return cand;
+    } catch (_) {
+      return cand;
+    }
+  }
+  return String(Math.floor(100000 + Math.random() * 899999));
+}
+
+async function ensurePersistentPairingCode(user) {
+  if (!user) return null;
+  if (state.pairingEnsurePromise) return state.pairingEnsurePromise;
+
+  state.pairingEnsurePromise = (async () => {
+    try {
+      const now = Date.now();
+      const snap = await getDocs(
+        query(collection(db, "pairing_codes"), where("adminUid", "==", user.uid))
+      );
+      const validDocs = snap.docs
+        .filter((d) => {
+          const data = d.data() || {};
+          return data.active !== false && (!data.expiresAtMs || data.expiresAtMs > now);
+        })
+        .sort((a, b) => {
+          const at = a.data().updatedAt?.seconds || a.data().createdAt?.seconds || 0;
+          const bt = b.data().updatedAt?.seconds || b.data().createdAt?.seconds || 0;
+          return bt - at;
+        });
+
+      if (validDocs.length > 0) {
+        const chosen = validDocs[0];
+        displayPairingCode(chosen.id);
+        const chosenData = chosen.data() || {};
+        if ((chosenData.expiresAtMs || 0) < PERMANENT_PAIRING_EXPIRES_MS) {
+          updateDoc(chosen.ref, {
+            expiresAtMs: PERMANENT_PAIRING_EXPIRES_MS,
+            active: true,
+            updatedAt: serverTimestamp()
+          }).catch(() => {});
+        }
+        // Clean up any duplicate or expired pairing codes for this Admin
+        for (const d of snap.docs) {
+          if (d.id !== chosen.id) {
+            deleteDoc(d.ref).catch(() => {});
+          }
+        }
+        return chosen.id;
+      }
+
+      // First login or all previous expired: auto-create persistent code
+      const code = await findUnused6DigitCode();
+      const safeEmail = (user.email || "admin@shieldsync.app").slice(0, 200);
+      const safeName = (user.displayName || "").slice(0, 120);
+
+      await setDoc(doc(db, "pairing_codes", code), {
+        adminUid: user.uid,
+        adminEmail: safeEmail,
+        adminName: safeName,
+        expiresAtMs: PERMANENT_PAIRING_EXPIRES_MS,
+        active: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+
+      for (const d of snap.docs) {
+        if (d.id !== code) deleteDoc(d.ref).catch(() => {});
+      }
+      displayPairingCode(code);
+      return code;
+    } catch (err) {
+      console.warn("ensurePersistentPairingCode error:", err);
+      return null;
+    } finally {
+      state.pairingEnsurePromise = null;
+    }
+  })();
+
+  return state.pairingEnsurePromise;
+}
+
 async function generatePairingCode() {
   if (!state.user) return;
   const btn = $("btn-generate-code");
-  btn.disabled = true;
+  if (btn) btn.disabled = true;
   try {
-    const code = String(Math.floor(100000 + Math.random() * 899999));
-    const expiresAtMs = Date.now() + 10 * 60 * 1000;
+    const prevCode = state.pairingCode?.code || null;
+    const code = await findUnused6DigitCode(prevCode);
     const safeEmail = (state.user.email || "admin@shieldsync.app").slice(0, 200);
     const safeName = (state.user.displayName || "").slice(0, 120);
+
+    const existingSnap = await getDocs(
+      query(collection(db, "pairing_codes"), where("adminUid", "==", state.user.uid))
+    );
 
     await setDoc(doc(db, "pairing_codes", code), {
       adminUid: state.user.uid,
       adminEmail: safeEmail,
       adminName: safeName,
-      expiresAtMs,
+      expiresAtMs: PERMANENT_PAIRING_EXPIRES_MS,
       active: true,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     });
 
-    state.pairingCode = { code, expiresAtMs };
-    $("pairing-code-value").textContent = code;
-    $("pairing-code-display").classList.remove("hidden");
+    // Invalidate & remove all previous codes owned by this Admin so old codes stop working immediately
+    const batch = writeBatch(db);
+    let hasDeletes = false;
+    for (const d of existingSnap.docs) {
+      if (d.id !== code) {
+        batch.delete(d.ref);
+        hasDeletes = true;
+      }
+    }
+    if (hasDeletes) {
+      await batch.commit().catch(() => {});
+    }
 
-    clearInterval(state.pairingTimerInterval);
-    const tickTimer = () => {
-      const rem = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
-      const m = String(Math.floor(rem / 60)).padStart(2, "0");
-      const s = String(rem % 60).padStart(2, "0");
-      $("pairing-code-timer").textContent = `${m}:${s}`;
-      if (rem <= 0) clearInterval(state.pairingTimerInterval);
-    };
-    tickTimer();
-    state.pairingTimerInterval = setInterval(tickTimer, 1000);
-    showToast(state.lang === "BN" ? `নতুন কোড তৈরি হয়েছে: ${code}` : `Pairing code generated: ${code}`);
+    displayPairingCode(code);
+    showToast(
+      state.lang === "BN"
+        ? `নতুন স্থায়ী কোড তৈরি হয়েছে: ${code} (আগের কোড বাতিল হয়েছে)`
+        : `New permanent code: ${code} (previous code invalidated)`
+    );
   } catch (err) {
     showToast(formatFirestoreError(err));
   } finally {
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -5043,306 +5200,297 @@ async function sendBatchOtaAction(targetDevices, actionType, autoPrompt) {
 
 // ---------------- EVENT WIRING ----------------
 function bindEvents() {
-  $("toast-close").onclick = () => $("toast-banner").classList.add("hidden");
+  try {
+    on("toast-close", "onclick", () => $("toast-banner")?.classList.add("hidden"));
 
-  document.querySelectorAll(".lang-btn").forEach((btn) => {
-    btn.onclick = () => {
-      state.lang = btn.dataset.lang;
-      localStorage.setItem("shieldsync_web_lang", state.lang);
-      applyTranslations();
-    };
-  });
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.onclick = () => {
+        state.lang = btn.dataset.lang;
+        localStorage.setItem("shieldsync_web_lang", state.lang);
+        applyTranslations();
+      };
+    });
 
-  $("btn-google-signin").onclick = () => handleSignIn(false);
-  $("btn-google-redirect").onclick = () => handleSignIn(true);
-  $("btn-signout").onclick = async () => {
-    clearAllListeners();
-    state.googleIdToken = "";
-    sessionStorage.removeItem("atr_google_id_token");
-    await signOut(backupAuth).catch(() => {});
-    await signOut(auth);
-  };
-  if ($("btn-backup-auth")) {
-    $("btn-backup-auth").onclick = () => ensureBackupSignedInInteractive();
-  }
-  if ($("btn-online-check-sync")) {
-    $("btn-online-check-sync").onclick = pingAllDevicesOnlineCheck;
-  }
+    on("btn-google-signin", "onclick", () => handleSignIn(false));
+    on("btn-google-redirect", "onclick", () => handleSignIn(true));
+    on("btn-signout", "onclick", async () => {
+      clearAllListeners();
+      clearPairingCodeUi();
+      state.googleIdToken = "";
+      sessionStorage.removeItem("atr_google_id_token");
+      await signOut(backupAuth).catch(() => {});
+      await signOut(auth);
+    });
+    on("btn-backup-auth", "onclick", () => ensureBackupSignedInInteractive());
+    on("btn-online-check-sync", "onclick", pingAllDevicesOnlineCheck);
 
-  $("btn-generate-code").onclick = generatePairingCode;
-  $("btn-copy-code").onclick = async () => {
-    const code = $("pairing-code-value").textContent;
-    try {
-      await navigator.clipboard.writeText(code);
-      showToast(state.lang === "BN" ? `কোড কপি হয়েছে: ${code}` : `Copied: ${code}`);
-    } catch (_) {}
-  };
+    on("btn-generate-code", "onclick", generatePairingCode);
+    on("btn-copy-code", "onclick", (e) => {
+      e?.stopPropagation?.();
+      copyCurrentPairingCode();
+    });
+    on("pairing-code-display", "onclick", copyCurrentPairingCode);
+    on("nav-pairing-pill", "onclick", copyCurrentPairingCode);
 
-  $("btn-mobile-back").onclick = () => {
-    document.querySelector(".workspace-grid").classList.remove("mobile-detail-open");
-  };
+    on("btn-mobile-back", "onclick", () => {
+      document.querySelector(".workspace-grid")?.classList.remove("mobile-detail-open");
+    });
 
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
-    btn.onclick = () => {
-      state.activeTab = btn.dataset.tab;
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
-      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${state.activeTab}`));
-      syncActiveTabResources(state.selectedDeviceId);
-    };
-  });
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.onclick = () => {
+        state.activeTab = btn.dataset.tab;
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("hidden", p.id !== `tab-${state.activeTab}`));
+        syncActiveTabResources(state.selectedDeviceId);
+      };
+    });
 
-  // Controls
-  $("act-flashlight").onclick = handleFlashlightToggleClick;
-  $("act-lock").onclick = () => sendCommand("LOCK_SCREEN", { boolValue: true });
-  $("act-siren").onclick = handleSirenToggleClick;
-  $("act-sync").onclick = () => sendCommand("REQUEST_SYNC", { stream: "FULL" });
+    // Controls
+    on("act-flashlight", "onclick", handleFlashlightToggleClick);
+    on("act-lock", "onclick", () => sendCommand("LOCK_SCREEN", { boolValue: true }));
+    on("act-siren", "onclick", handleSirenToggleClick);
+    on("act-sync", "onclick", () => sendCommand("REQUEST_SYNC", { stream: "FULL" }));
 
-  document.querySelectorAll(".autosync-btn").forEach((btn) => {
-    btn.onclick = () => setDeviceAutoSyncMode(btn.dataset.autosync);
-  });
-  document.querySelectorAll("[data-gsync]").forEach((btn) => {
-    btn.onclick = () => sendCommand("REQUEST_SYNC", { stream: btn.dataset.gsync, boolValue: true });
-  });
+    document.querySelectorAll(".autosync-btn").forEach((btn) => {
+      btn.onclick = () => setDeviceAutoSyncMode(btn.dataset.autosync);
+    });
+    document.querySelectorAll("[data-gsync]").forEach((btn) => {
+      btn.onclick = () => sendCommand("REQUEST_SYNC", { stream: btn.dataset.gsync, boolValue: true });
+    });
 
-  $("act-wifi").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev) sendCommand("TOGGLE_WIFI", { boolValue: !dev.wifiEnabled });
-  };
-  $("act-mobile-data").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev) sendCommand("TOGGLE_MOBILE_DATA", { boolValue: !dev.mobileDataEnabled });
-  };
-  $("act-bluetooth").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev) sendCommand("TOGGLE_BLUETOOTH", { boolValue: !dev.bluetoothEnabled });
-  };
+    on("act-wifi", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (dev) sendCommand("TOGGLE_WIFI", { boolValue: !dev.wifiEnabled });
+    });
+    on("act-mobile-data", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (dev) sendCommand("TOGGLE_MOBILE_DATA", { boolValue: !dev.mobileDataEnabled });
+    });
+    on("act-bluetooth", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (dev) sendCommand("TOGGLE_BLUETOOTH", { boolValue: !dev.bluetoothEnabled });
+    });
 
-  $("slider-media").oninput = (e) => { $("val-vol-media").textContent = `${e.target.value}%`; };
-  $("slider-media").onchange = (e) => sendCommand("SET_VOLUME", { stream: "MEDIA", intValue: e.target.value });
-  $("slider-ring").oninput = (e) => { $("val-vol-ring").textContent = `${e.target.value}%`; };
-  $("slider-ring").onchange = (e) => sendCommand("SET_VOLUME", { stream: "RING", intValue: e.target.value });
-  $("slider-brightness").oninput = (e) => { $("val-brightness").textContent = `${e.target.value}%`; };
-  $("slider-brightness").onchange = (e) => sendCommand("SET_BRIGHTNESS", { intValue: e.target.value });
+    on("slider-media", "oninput", (e) => setText("val-vol-media", `${e.target.value}%`));
+    on("slider-media", "onchange", (e) => sendCommand("SET_VOLUME", { stream: "MEDIA", intValue: e.target.value }));
+    on("slider-ring", "oninput", (e) => setText("val-vol-ring", `${e.target.value}%`));
+    on("slider-ring", "onchange", (e) => sendCommand("SET_VOLUME", { stream: "RING", intValue: e.target.value }));
+    on("slider-brightness", "oninput", (e) => setText("val-brightness", `${e.target.value}%`));
+    on("slider-brightness", "onchange", (e) => sendCommand("SET_BRIGHTNESS", { intValue: e.target.value }));
 
-  // Bangla / EN TTS
-  document.querySelectorAll("[data-tts-lang]").forEach((btn) => {
-    btn.onclick = () => {
-      state.ttsLang = btn.dataset.ttsLang;
-      document.querySelectorAll("[data-tts-lang]").forEach((b) => b.classList.toggle("active", b === btn));
-    };
-  });
-  $("btn-send-tts").onclick = () => {
-    const txt = ($("input-tts").value || "").trim();
-    if (!txt) return;
-    sendCommand("TTS_SPEAK", { stream: state.ttsLang, textValue: txt });
-    $("input-tts").value = "";
-  };
+    // Bangla / EN TTS
+    document.querySelectorAll("[data-tts-lang]").forEach((btn) => {
+      btn.onclick = () => {
+        state.ttsLang = btn.dataset.ttsLang;
+        document.querySelectorAll("[data-tts-lang]").forEach((b) => b.classList.toggle("active", b === btn));
+      };
+    });
+    on("btn-send-tts", "onclick", () => {
+      const input = $("input-tts");
+      const txt = (input?.value || "").trim();
+      if (!txt) return;
+      sendCommand("TTS_SPEAK", { stream: state.ttsLang, textValue: txt });
+      if (input) input.value = "";
+    });
 
-  $("btn-lost-mode").onclick = toggleLostMode;
+    on("btn-lost-mode", "onclick", toggleLostMode);
 
-  $("btn-highlight-shot-sync").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_SCREENSHOT", "HIGHLIGHT");
-  $("highlight-touchpad").onclick = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
-    const marker = $("highlight-marker");
-    marker.style.left = `${nx * 100}%`;
-    marker.style.top = `${ny * 100}%`;
-    marker.classList.remove("hidden");
-    sendCommand("DRAW_HIGHLIGHT", { boolValue: true, xPct: nx, yPct: ny });
-  };
-  $("btn-clear-highlight").onclick = () => {
-    $("highlight-marker").classList.add("hidden");
-    sendCommand("CLEAR_HIGHLIGHT", { boolValue: false });
-  };
-
-  // Live View & Live Audio Playback + WebRTC + Screenshot View
-  $("btn-toggle-live-audio").onclick = () => {
-    state.listenLiveAudio = !state.listenLiveAudio;
-    if (state.listenLiveAudio) {
-      if (!state.audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        state.audioCtx = new AC();
+    on("btn-highlight-shot-sync", "onclick", () => triggerCaptureWebRtcFirst("CAPTURE_SCREENSHOT", "HIGHLIGHT"));
+    on("highlight-touchpad", "onclick", (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+      const marker = $("highlight-marker");
+      if (marker) {
+        marker.style.left = `${nx * 100}%`;
+        marker.style.top = `${ny * 100}%`;
+        marker.classList.remove("hidden");
       }
-      state.audioCtx.resume();
-    }
-    const rtcAud = $("live-webrtc-audio");
-    if (rtcAud) {
-      rtcAud.muted = !state.listenLiveAudio;
-      if (state.listenLiveAudio && rtcAud.srcObject) {
-        rtcAud.play().catch(() => {});
+      sendCommand("DRAW_HIGHLIGHT", { boolValue: true, xPct: nx, yPct: ny });
+    });
+    on("btn-clear-highlight", "onclick", () => {
+      $("highlight-marker")?.classList.add("hidden");
+      sendCommand("CLEAR_HIGHLIGHT", { boolValue: false });
+    });
+
+    // Live View & Live Audio Playback + WebRTC + Screenshot View
+    on("btn-toggle-live-audio", "onclick", () => {
+      state.listenLiveAudio = !state.listenLiveAudio;
+      if (state.listenLiveAudio) {
+        if (!state.audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) state.audioCtx = new AC();
+        }
+        state.audioCtx?.resume?.();
       }
-    }
-    const t = STRINGS[state.lang] || STRINGS.BN;
-    $("btn-toggle-live-audio").textContent = state.listenLiveAudio ? t.muteLiveAudio : t.listenLiveAudio;
-  };
-  $("btn-req-screen").onclick = () => startWebRtcLiveFlow("SCREEN", { useFront: false });
-  $("btn-stop-stream").onclick = () => {
-    stopWebRtcSession(true);
-    state.useBackupLiveDeviceId = null;
-    clearTabStreamListeners();
-    sendCommand("STOP_SCREEN_SHARE", { boolValue: false });
-    renderLiveStream(null);
-  };
-  $("btn-cam-back").onclick = () => startWebRtcLiveFlow("CAMERA_BACK", { useFront: false });
-  $("btn-cam-front").onclick = () => startWebRtcLiveFlow("CAMERA_FRONT", { useFront: true });
-  $("btn-audio-only-live").onclick = () => {
-    const badge = $("live-source-badge").textContent;
-    if (badge.includes("AUDIO_ONLY") || state.rtcMode === "AUDIO_ONLY") {
+      const rtcAud = $("live-webrtc-audio");
+      if (rtcAud) {
+        rtcAud.muted = !state.listenLiveAudio;
+        if (state.listenLiveAudio && rtcAud.srcObject) {
+          rtcAud.play().catch(() => {});
+        }
+      }
+      const t = STRINGS[state.lang] || STRINGS.BN;
+      setText("btn-toggle-live-audio", state.listenLiveAudio ? t.muteLiveAudio : t.listenLiveAudio);
+    });
+    on("btn-req-screen", "onclick", () => startWebRtcLiveFlow("SCREEN", { useFront: false }));
+    on("btn-stop-stream", "onclick", () => {
       stopWebRtcSession(true);
       state.useBackupLiveDeviceId = null;
       clearTabStreamListeners();
-      sendCommand("STOP_AUDIO_LIVE", { boolValue: false });
+      sendCommand("STOP_SCREEN_SHARE", { boolValue: false });
       renderLiveStream(null);
-    } else {
-      startWebRtcLiveFlow("AUDIO_ONLY", { useFront: false });
-    }
-  };
-  $("btn-live-record-clip").onclick = () => {
-    const dev = getSelectedDevice();
-    if (!dev) return;
-    if (dev.audioRecordingActive) {
-      triggerCaptureWebRtcFirst("STOP_AUDIO_RECORD", "");
-    } else {
-      sendCommand("START_AUDIO_RECORD", { boolValue: true });
-    }
-  };
+    });
+    on("btn-cam-back", "onclick", () => startWebRtcLiveFlow("CAMERA_BACK", { useFront: false }));
+    on("btn-cam-front", "onclick", () => startWebRtcLiveFlow("CAMERA_FRONT", { useFront: true }));
+    on("btn-audio-only-live", "onclick", () => {
+      const badge = $("live-source-badge")?.textContent || "";
+      if (badge.includes("AUDIO_ONLY") || state.rtcMode === "AUDIO_ONLY") {
+        stopWebRtcSession(true);
+        state.useBackupLiveDeviceId = null;
+        clearTabStreamListeners();
+        sendCommand("STOP_AUDIO_LIVE", { boolValue: false });
+        renderLiveStream(null);
+      } else {
+        startWebRtcLiveFlow("AUDIO_ONLY", { useFront: false });
+      }
+    });
+    on("btn-live-record-clip", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      if (dev.audioRecordingActive) {
+        triggerCaptureWebRtcFirst("STOP_AUDIO_RECORD", "");
+      } else {
+        sendCommand("START_AUDIO_RECORD", { boolValue: true });
+      }
+    });
 
-  if ($("btn-screenshot-view")) {
-    $("btn-screenshot-view").onclick = () => {
+    on("btn-screenshot-view", "onclick", () => {
       startWebRtcLiveFlow("SCREENSHOT_VIEW", {
         fps: state.ssFps,
         qualityPct: state.ssQuality,
         bitrateKbps: 250
       });
+    });
+    const pushScreenshotViewParams = () => {
+      if (state.rtcDc && state.rtcDc.readyState === "open") {
+        try {
+          state.rtcDc.send(JSON.stringify({
+            kind: "SCREENSHOT_PARAMS",
+            fps: state.ssFps,
+            quality: state.ssQuality
+          }));
+        } catch (_) {}
+      }
     };
-  }
-  const pushScreenshotViewParams = () => {
-    if (state.rtcDc && state.rtcDc.readyState === "open") {
-      try {
-        state.rtcDc.send(JSON.stringify({
-          kind: "SCREENSHOT_PARAMS",
-          fps: state.ssFps,
-          quality: state.ssQuality
-        }));
-      } catch (_) {}
-    }
-  };
-  if ($("slider-ss-fps")) {
-    $("slider-ss-fps").oninput = (e) => {
+    on("slider-ss-fps", "oninput", (e) => {
       state.ssFps = Number(e.target.value);
-      $("val-ss-fps").textContent = `${state.ssFps.toFixed(1)} fps`;
-    };
-    $("slider-ss-fps").onchange = pushScreenshotViewParams;
-  }
-  if ($("slider-ss-quality")) {
-    $("slider-ss-quality").oninput = (e) => {
+      setText("val-ss-fps", `${state.ssFps.toFixed(1)} fps`);
+    });
+    on("slider-ss-fps", "onchange", pushScreenshotViewParams);
+    on("slider-ss-quality", "oninput", (e) => {
       state.ssQuality = Math.round(Number(e.target.value));
-      $("val-ss-quality").textContent = `${state.ssQuality}%`;
+      setText("val-ss-quality", `${state.ssQuality}%`);
+    });
+    on("slider-ss-quality", "onchange", pushScreenshotViewParams);
+
+    // Stream Quality Profiles & Sliders
+    document.querySelectorAll(".profile-btn").forEach((btn) => {
+      btn.onclick = () => {
+        const p = btn.dataset.profile;
+        const q = Number(btn.dataset.q);
+        const fps = Number(btn.dataset.fps);
+        const kbps = Number(btn.dataset.kbps);
+        if ($("slider-stream-quality")) $("slider-stream-quality").value = q;
+        setText("val-stream-quality", `${q}%`);
+        if ($("slider-stream-fps")) $("slider-stream-fps").value = fps;
+        setText("val-stream-fps", `${fps.toFixed(1)} fps`);
+        if ($("slider-stream-bitrate")) $("slider-stream-bitrate").value = kbps;
+        setText("val-stream-bitrate", `${kbps} kbps`);
+        applyStreamConfig(p, q, fps, kbps);
+      };
+    });
+    const pushCustomStream = () => {
+      applyStreamConfig(
+        "CUSTOM",
+        $("slider-stream-quality")?.value ?? 55,
+        $("slider-stream-fps")?.value ?? 10,
+        $("slider-stream-bitrate")?.value ?? 550
+      );
     };
-    $("slider-ss-quality").onchange = pushScreenshotViewParams;
-  }
+    on("slider-stream-quality", "oninput", (e) => setText("val-stream-quality", `${e.target.value}%`));
+    on("slider-stream-quality", "onchange", pushCustomStream);
+    on("slider-stream-fps", "oninput", (e) => setText("val-stream-fps", `${Number(e.target.value).toFixed(1)} fps`));
+    on("slider-stream-fps", "onchange", pushCustomStream);
+    on("slider-stream-bitrate", "oninput", (e) => setText("val-stream-bitrate", `${e.target.value} kbps`));
+    on("slider-stream-bitrate", "onchange", pushCustomStream);
 
-  // Stream Quality Profiles & Sliders
-  document.querySelectorAll(".profile-btn").forEach((btn) => {
-    btn.onclick = () => {
-      const p = btn.dataset.profile;
-      const q = Number(btn.dataset.q);
-      const fps = Number(btn.dataset.fps);
-      const kbps = Number(btn.dataset.kbps);
-      $("slider-stream-quality").value = q;
-      $("val-stream-quality").textContent = `${q}%`;
-      $("slider-stream-fps").value = fps;
-      $("val-stream-fps").textContent = `${fps.toFixed(1)} fps`;
-      $("slider-stream-bitrate").value = kbps;
-      $("val-stream-bitrate").textContent = `${kbps} kbps`;
-      applyStreamConfig(p, q, fps, kbps);
-    };
-  });
-  const pushCustomStream = () => {
-    applyStreamConfig(
-      "CUSTOM",
-      $("slider-stream-quality").value,
-      $("slider-stream-fps").value,
-      $("slider-stream-bitrate").value
-    );
-  };
-  $("slider-stream-quality").oninput = (e) => { $("val-stream-quality").textContent = `${e.target.value}%`; };
-  $("slider-stream-quality").onchange = pushCustomStream;
-  $("slider-stream-fps").oninput = (e) => { $("val-stream-fps").textContent = `${Number(e.target.value).toFixed(1)} fps`; };
-  $("slider-stream-fps").onchange = pushCustomStream;
-  $("slider-stream-bitrate").oninput = (e) => { $("val-stream-bitrate").textContent = `${e.target.value} kbps`; };
-  $("slider-stream-bitrate").onchange = pushCustomStream;
+    // Pre-Recorded Captures (WebRTC P2P First -> Explicit Modal Backup #2 Fallback)
+    on("btn-prerec-screenshot", "onclick", () => triggerCaptureWebRtcFirst("CAPTURE_SCREENSHOT", "PRE_RECORDED"));
+    on("btn-prerec-cam-back", "onclick", () => triggerCaptureWebRtcFirst("CAPTURE_PHOTO", "BACK"));
+    on("btn-prerec-cam-front", "onclick", () => triggerCaptureWebRtcFirst("CAPTURE_PHOTO", "FRONT"));
+    on("btn-prerec-audio", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      if (dev.audioRecordingActive) {
+        triggerCaptureWebRtcFirst("STOP_AUDIO_RECORD", "");
+      } else {
+        sendCommand("START_AUDIO_RECORD", { boolValue: true });
+      }
+    });
 
-  // Pre-Recorded Captures (WebRTC P2P First -> Explicit Modal Backup #2 Fallback)
-  $("btn-prerec-screenshot").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_SCREENSHOT", "PRE_RECORDED");
-  $("btn-prerec-cam-back").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_PHOTO", "BACK");
-  $("btn-prerec-cam-front").onclick = () => triggerCaptureWebRtcFirst("CAPTURE_PHOTO", "FRONT");
-  $("btn-prerec-audio").onclick = () => {
-    const dev = getSelectedDevice();
-    if (!dev) return;
-    if (dev.audioRecordingActive) {
-      triggerCaptureWebRtcFirst("STOP_AUDIO_RECORD", "");
-    } else {
-      sendCommand("START_AUDIO_RECORD", { boolValue: true });
-    }
-  };
-
-  // Backup Fallback Modal Buttons
-  if ($("btn-fallback-no")) $("btn-fallback-no").onclick = hideBackupFallbackModal;
-  if ($("modal-fallback-backdrop")) $("modal-fallback-backdrop").onclick = hideBackupFallbackModal;
-  if ($("btn-fallback-yes")) {
-    $("btn-fallback-yes").onclick = () => {
+    // Backup Fallback Modal Buttons
+    on("btn-fallback-no", "onclick", hideBackupFallbackModal);
+    on("modal-fallback-backdrop", "onclick", hideBackupFallbackModal);
+    on("btn-fallback-yes", "onclick", () => {
       const fn = state.fallbackModalConfirmFn;
       hideBackupFallbackModal();
       if (typeof fn === "function") fn();
-    };
-  }
+    });
 
-  // Location
-  $("btn-refresh-location").onclick = () => sendCommand("REQUEST_LOCATION", { boolValue: true });
+    // Location
+    on("btn-refresh-location", "onclick", () => sendCommand("REQUEST_LOCATION", { boolValue: true }));
 
-  // Analytics Calendar Picker
-  $("analytics-date-picker").onchange = (e) => {
-    if (e.target.value) {
-      state.selectedDateKey = e.target.value;
-      renderDailyUsage();
-    }
-  };
+    // Analytics Calendar Picker
+    on("analytics-date-picker", "onchange", (e) => {
+      if (e.target.value) {
+        state.selectedDateKey = e.target.value;
+        renderDailyUsage();
+      }
+    });
 
-  // Retention, Uninstall Block & Unlink
-  document.querySelectorAll(".ret-btn").forEach((btn) => {
-    btn.onclick = () => setRetentionDays(Number(btn.dataset.days));
-  });
-  $("toggle-uninstall-block").onchange = async (e) => {
-    const dev = getSelectedDevice();
-    if (!dev) return;
-    if (dev.commandsFrozen) {
-      e.target.checked = !!dev.uninstallBlockEnabled;
-      notifyCommandsFrozen();
-      return;
-    }
-    const enabled = !!e.target.checked;
-    try {
-      await updateDoc(doc(db, "devices", dev.id), { uninstallBlockEnabled: enabled, updatedAt: serverTimestamp() });
-      await sendCommand("SET_UNINSTALL_BLOCK", { boolValue: enabled });
-    } catch (err) {
-      e.target.checked = !!dev.uninstallBlockEnabled;
-      showToast(formatFirestoreError(err));
-    }
-  };
-  $("btn-clear-stop-cmds").onclick = clearAllAndStopCommands;
-  $("btn-resume-cmds").onclick = resumeCommands;
-  $("btn-clear-stop-cmds-logs").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev?.commandsFrozen) resumeCommands();
-    else clearAllAndStopCommands();
-  };
-  $("btn-unlink-device").onclick = unlinkSelectedDevice;
-  $("btn-clear-cmds").onclick = () => clearAllSubCollection("commands");
-  $("btn-clear-logs").onclick = () => clearAllSubCollection("audit_logs");
-  if ($("btn-refresh-prerec")) {
-    $("btn-refresh-prerec").onclick = async () => {
+    // Retention, Uninstall Block & Unlink
+    document.querySelectorAll(".ret-btn").forEach((btn) => {
+      btn.onclick = () => setRetentionDays(Number(btn.dataset.days));
+    });
+    on("toggle-uninstall-block", "onchange", async (e) => {
+      const dev = getSelectedDevice();
+      if (!dev) return;
+      if (dev.commandsFrozen) {
+        e.target.checked = !!dev.uninstallBlockEnabled;
+        notifyCommandsFrozen();
+        return;
+      }
+      const enabled = !!e.target.checked;
+      try {
+        await updateDoc(doc(db, "devices", dev.id), { uninstallBlockEnabled: enabled, updatedAt: serverTimestamp() });
+        await sendCommand("SET_UNINSTALL_BLOCK", { boolValue: enabled });
+      } catch (err) {
+        e.target.checked = !!dev.uninstallBlockEnabled;
+        showToast(formatFirestoreError(err));
+      }
+    });
+    on("btn-clear-stop-cmds", "onclick", clearAllAndStopCommands);
+    on("btn-resume-cmds", "onclick", resumeCommands);
+    on("btn-clear-stop-cmds-logs", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (dev?.commandsFrozen) resumeCommands();
+      else clearAllAndStopCommands();
+    });
+    on("btn-unlink-device", "onclick", unlinkSelectedDevice);
+    on("btn-clear-cmds", "onclick", () => clearAllSubCollection("commands"));
+    on("btn-clear-logs", "onclick", () => clearAllSubCollection("audit_logs"));
+    on("btn-refresh-prerec", "onclick", async () => {
       const dev = getSelectedDevice();
       if (!dev) return;
       await loadPreRecordedOnce(dev.id);
@@ -5350,133 +5498,127 @@ function bindEvents() {
         await sendCommand("REQUEST_SYNC", { stream: "STORAGE", silentToast: true });
       }
       showToast(state.lang === "BN" ? "প্রি-রেকর্ডড তালিকা রিফ্রেশ হয়েছে" : "Pre-recorded list refreshed");
-    };
-  }
-  if ($("btn-refresh-usage")) {
-    $("btn-refresh-usage").onclick = async () => {
+    });
+    on("btn-refresh-usage", "onclick", async () => {
       const dev = getSelectedDevice();
       if (!dev) return;
       await loadDailyUsageOnce(dev.id);
       showToast(state.lang === "BN" ? "ডেটা ও অ্যাপ ব্যবহার রিফ্রেশ হয়েছে" : "Usage stats refreshed");
-    };
-  }
-  if ($("btn-sync-14d-history")) {
-    $("btn-sync-14d-history").onclick = async () => {
+    });
+    on("btn-sync-14d-history", "onclick", async () => {
       const dev = getSelectedDevice();
       if (!dev) return;
       await sendCommand("REQUEST_SYNC", { stream: "USAGE_HISTORY", boolValue: true });
       setTimeout(() => {
         if (state.selectedDeviceId === dev.id) loadDailyUsageOnce(dev.id);
       }, 4500);
-    };
-  }
-  if ($("btn-refresh-logs")) {
-    $("btn-refresh-logs").onclick = async () => {
+    });
+    on("btn-refresh-logs", "onclick", async () => {
       const dev = getSelectedDevice();
       if (!dev) return;
       await loadAuditLogsOnce(dev.id);
       showToast(state.lang === "BN" ? "অডিট লগ রিফ্রেশ হয়েছে" : "Audit logs refreshed");
+    });
+    on("btn-copy-rtc-log", "onclick", copyFullRtcDiag);
+    on("btn-clear-rtc-log", "onclick", clearRtcDiag);
+
+    // Slide-over Updater Drawer (Three-Bar Menu)
+    const openUpdaterDrawer = () => {
+      const overlay = $("updater-drawer-overlay");
+      if (!overlay) return;
+      overlay.classList.remove("hidden");
+      overlay.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+      if (state.user) loadReleaseHistoryOnce(state.user.uid);
     };
-  }
-  if ($("btn-copy-rtc-log")) $("btn-copy-rtc-log").onclick = copyFullRtcDiag;
-  if ($("btn-clear-rtc-log")) $("btn-clear-rtc-log").onclick = clearRtcDiag;
-  if ($("btn-copy-rtc-log")) $("btn-copy-rtc-log").onclick = copyFullRtcDiag;
-  if ($("btn-clear-rtc-log")) $("btn-clear-rtc-log").onclick = clearRtcDiag;
+    const closeUpdaterDrawer = () => {
+      const overlay = $("updater-drawer-overlay");
+      if (!overlay) return;
+      overlay.classList.add("hidden");
+      overlay.setAttribute("aria-hidden", "true");
+      document.body.style.overflow = "";
+    };
+    on("btn-open-updater-drawer", "onclick", openUpdaterDrawer);
+    on("btn-close-updater-drawer", "onclick", closeUpdaterDrawer);
+    on("updater-drawer-backdrop", "onclick", closeUpdaterDrawer);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeUpdaterDrawer();
+    });
 
-  // Slide-over Updater Drawer (Three-Bar Menu)
-  const openUpdaterDrawer = () => {
-    const overlay = $("updater-drawer-overlay");
-    if (!overlay) return;
-    overlay.classList.remove("hidden");
-    overlay.setAttribute("aria-hidden", "false");
-    document.body.style.overflow = "hidden";
-    if (state.user) loadReleaseHistoryOnce(state.user.uid);
-  };
-  const closeUpdaterDrawer = () => {
-    const overlay = $("updater-drawer-overlay");
-    if (!overlay) return;
-    overlay.classList.add("hidden");
-    overlay.setAttribute("aria-hidden", "true");
-    document.body.style.overflow = "";
-  };
-  if ($("btn-open-updater-drawer")) $("btn-open-updater-drawer").onclick = openUpdaterDrawer;
-  if ($("btn-close-updater-drawer")) $("btn-close-updater-drawer").onclick = closeUpdaterDrawer;
-  if ($("updater-drawer-backdrop")) $("updater-drawer-backdrop").onclick = closeUpdaterDrawer;
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeUpdaterDrawer();
-  });
-
-  // Global & Per-Device OTA Updater
-  $("btn-upd-pick-apk").onclick = () => $("input-upd-apk-file").click();
-  $("input-upd-apk-file").onchange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) handleApkFilePicked(file);
-  };
-  $("btn-upd-clear-picked").onclick = clearPickedApk;
-  $("input-upd-ver-name").oninput = () => validateStagingVersion();
-  $("input-upd-ver-code").oninput = () => validateStagingVersion();
-  $("input-upd-apk-url").oninput = () => {
-    if ($("input-upd-apk-url").value.trim()) {
-      $("upd-staging-box").classList.remove("hidden");
-      validateStagingVersion();
-    }
-  };
-  $("btn-upd-save-gh-token").onclick = () => {
-    const repo = normalizeGithubRepo($("input-upd-repo").value);
-    const tok = ($("input-upd-gh-token").value || "").trim();
-    if (!repo.includes("/")) {
-      showToast(state.lang === "BN" ? "সঠিক GitHub রিপো লিখুন (owner/repo)" : "Enter repo as owner/repo");
-      return;
-    }
-    if (!tok) {
-      showToast(state.lang === "BN" ? "GitHub Token পেস্ট করুন" : "Paste your GitHub Token");
-      return;
-    }
-    state.githubRepoSaved = repo;
-    state.githubToken = tok;
-    localStorage.setItem("shieldsync_gh_repo", repo);
-    localStorage.setItem("shieldsync_gh_token", tok);
-    $("upd-github-setup-accordion").open = false;
-    renderGlobalUpdaterSection();
-    showToast(state.lang === "BN" ? "✓ অটো-আপলোড সেটআপ সেভ হয়েছে!" : "✓ GitHub auto-upload setup saved!");
-  };
-  $("input-upd-repo").oninput = () => renderGlobalUpdaterSection();
-  $("btn-upd-fetch-github").onclick = fetchLatestGithubReleaseFromWeb;
-  $("btn-upd-save-release").onclick = publishAppReleaseFromWeb;
-  $("btn-upd-select-all").onclick = () => {
-    if (state.updSelectedDeviceIds.size === state.devices.length) {
-      state.updSelectedDeviceIds.clear();
-    } else {
-      state.devices.forEach((d) => state.updSelectedDeviceIds.add(d.id));
-    }
-    renderGlobalUpdaterSection();
-  };
-  $("btn-upd-select-outdated").onclick = () => {
-    const target = Number(state.appRelease?.versionCode || $("input-upd-ver-code").value || 5);
-    state.updSelectedDeviceIds.clear();
-    state.devices.forEach((d) => {
-      if ((Number(d.appVersionCode) || 0) < target) {
-        state.updSelectedDeviceIds.add(d.id);
+    // Global & Per-Device OTA Updater
+    on("btn-upd-pick-apk", "onclick", () => $("input-upd-apk-file")?.click());
+    on("input-upd-apk-file", "onchange", (e) => {
+      const file = e.target.files?.[0];
+      if (file) handleApkFilePicked(file);
+    });
+    on("btn-upd-clear-picked", "onclick", clearPickedApk);
+    on("input-upd-ver-name", "oninput", () => validateStagingVersion());
+    on("input-upd-ver-code", "oninput", () => validateStagingVersion());
+    on("input-upd-apk-url", "oninput", () => {
+      if ($("input-upd-apk-url")?.value?.trim()) {
+        $("upd-staging-box")?.classList.remove("hidden");
+        validateStagingVersion();
       }
     });
-    renderGlobalUpdaterSection();
-  };
-  $("btn-upd-batch-download").onclick = () => {
-    const targets = state.devices.filter((d) => state.updSelectedDeviceIds.has(d.id));
-    sendBatchOtaAction(targets, "DOWNLOAD_APP_UPDATE", !!$("chk-upd-auto-prompt").checked);
-  };
-  $("btn-upd-batch-install").onclick = () => {
-    const targets = state.devices.filter((d) => state.updSelectedDeviceIds.has(d.id));
-    sendBatchOtaAction(targets, "PROMPT_APP_UPDATE_INSTALL", true);
-  };
-  $("btn-det-download-update").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev) sendBatchOtaAction([dev], "DOWNLOAD_APP_UPDATE", !!$("chk-det-auto-prompt").checked);
-  };
-  $("btn-det-install-prompt").onclick = () => {
-    const dev = getSelectedDevice();
-    if (dev) sendBatchOtaAction([dev], "PROMPT_APP_UPDATE_INSTALL", true);
-  };
+    on("btn-upd-save-gh-token", "onclick", () => {
+      const repo = normalizeGithubRepo($("input-upd-repo")?.value || "");
+      const tok = ($("input-upd-gh-token")?.value || "").trim();
+      if (!repo.includes("/")) {
+        showToast(state.lang === "BN" ? "সঠিক GitHub রিপো লিখুন (owner/repo)" : "Enter repo as owner/repo");
+        return;
+      }
+      if (!tok) {
+        showToast(state.lang === "BN" ? "GitHub Token পেস্ট করুন" : "Paste your GitHub Token");
+        return;
+      }
+      state.githubRepoSaved = repo;
+      state.githubToken = tok;
+      localStorage.setItem("shieldsync_gh_repo", repo);
+      localStorage.setItem("shieldsync_gh_token", tok);
+      if ($("upd-github-setup-accordion")) $("upd-github-setup-accordion").open = false;
+      renderGlobalUpdaterSection();
+      showToast(state.lang === "BN" ? "✓ অটো-আপলোড সেটআপ সেভ হয়েছে!" : "✓ GitHub auto-upload setup saved!");
+    });
+    on("input-upd-repo", "oninput", () => renderGlobalUpdaterSection());
+    on("btn-upd-fetch-github", "onclick", fetchLatestGithubReleaseFromWeb);
+    on("btn-upd-save-release", "onclick", publishAppReleaseFromWeb);
+    on("btn-upd-select-all", "onclick", () => {
+      if (state.updSelectedDeviceIds.size === state.devices.length) {
+        state.updSelectedDeviceIds.clear();
+      } else {
+        state.devices.forEach((d) => state.updSelectedDeviceIds.add(d.id));
+      }
+      renderGlobalUpdaterSection();
+    });
+    on("btn-upd-select-outdated", "onclick", () => {
+      const target = Number(state.appRelease?.versionCode || $("input-upd-ver-code")?.value || 5);
+      state.updSelectedDeviceIds.clear();
+      state.devices.forEach((d) => {
+        if ((Number(d.appVersionCode) || 0) < target) {
+          state.updSelectedDeviceIds.add(d.id);
+        }
+      });
+      renderGlobalUpdaterSection();
+    });
+    on("btn-upd-batch-download", "onclick", () => {
+      const targets = state.devices.filter((d) => state.updSelectedDeviceIds.has(d.id));
+      sendBatchOtaAction(targets, "DOWNLOAD_APP_UPDATE", !!$("chk-upd-auto-prompt")?.checked);
+    });
+    on("btn-upd-batch-install", "onclick", () => {
+      const targets = state.devices.filter((d) => state.updSelectedDeviceIds.has(d.id));
+      sendBatchOtaAction(targets, "PROMPT_APP_UPDATE_INSTALL", true);
+    });
+    on("btn-det-download-update", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (dev) sendBatchOtaAction([dev], "DOWNLOAD_APP_UPDATE", !!$("chk-det-auto-prompt")?.checked);
+    });
+    on("btn-det-install-prompt", "onclick", () => {
+      const dev = getSelectedDevice();
+      if (dev) sendBatchOtaAction([dev], "PROMPT_APP_UPDATE_INSTALL", true);
+    });
+  } catch (err) {
+    console.error("bindEvents error:", err);
+  }
 }
 
 // Live 10-second heartbeat staleness ticker + Last Seen refresher
@@ -5513,8 +5655,8 @@ setInterval(() => {
 }, 1000);
 
 // ---------------- BOOTSTRAP ----------------
-bindEvents();
 applyTranslations();
+bindEvents();
 
 getRedirectResult(auth)
   .then((res) => {
@@ -5539,22 +5681,24 @@ onAuthStateChanged(backupAuth, (bUser) => {
 onAuthStateChanged(auth, (user) => {
   state.user = user;
   if (user) {
-    $("auth-view").classList.add("hidden");
-    $("admin-view").classList.remove("hidden");
-    $("nav-admin-email").textContent = user.email || user.uid;
+    $("auth-view")?.classList.add("hidden");
+    $("admin-view")?.classList.remove("hidden");
+    setText("nav-admin-email", user.email || user.uid);
     updateBackupAuthButton();
     if (state.googleIdToken && !backupAuth.currentUser) {
       syncBackupSignInWithToken(state.googleIdToken);
     }
+    ensurePersistentPairingCode(user);
     subscribeAdminDevices(user);
     if (state.selectedDeviceId) {
       subscribeSelectedDeviceStreams(state.selectedDeviceId);
     }
   } else {
     clearAllListeners();
+    clearPairingCodeUi();
     state.devices = [];
     updateBackupAuthButton();
-    $("admin-view").classList.add("hidden");
-    $("auth-view").classList.remove("hidden");
+    $("admin-view")?.classList.add("hidden");
+    $("auth-view")?.classList.remove("hidden");
   }
 });
