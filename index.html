@@ -365,6 +365,7 @@
                 <h3 id="lbl-live-title" class="card-title"></h3>
                 <div class="row-gap wrap-gap">
                   <button id="btn-toggle-live-audio" class="btn-mini" type="button">🔊 Listen Live Audio</button>
+                  <span id="turn-status-pill" class="pill-badge badge-amber mono" title="Cross-Network TURN Relay">TURN: Not Set</span>
                   <span id="rtc-status-pill" class="pill-badge badge-cyan mono hidden">WebRTC</span>
                   <span id="live-source-badge" class="pill-badge badge-cyan mono">IDLE</span>
                 </div>
@@ -421,6 +422,29 @@
                 </div>
                 <input id="slider-ss-quality" type="range" min="15" max="92" step="1" value="55" />
               </div>
+            </div>
+
+            <!-- Cross-Network TURN Relay Setup (Metered.ca — stored privately per-Admin in Firestore) -->
+            <div class="glass-card stack-gap">
+              <details id="turn-setup-accordion" class="local-help-accordion">
+                <summary class="row-between wrap-gap" style="cursor:pointer;">
+                  <span id="lbl-turn-setup-title">🌐 TURN Relay সেটআপ (ভিন্ন নেটওয়ার্কে WebRTC-র জন্য)</span>
+                  <span id="badge-turn-state" class="pill-badge badge-amber mono">Not Set</span>
+                </summary>
+                <div class="stack-xs" style="margin-top:12px;">
+                  <p id="lbl-turn-setup-desc" class="card-desc"></p>
+                  <label for="input-turn-username" class="stat-label" id="lbl-turn-username">TURN Username</label>
+                  <input id="input-turn-username" class="glass-input mono" type="text" placeholder="Metered TURN Username" autocomplete="off" />
+
+                  <label for="input-turn-password" class="stat-label" id="lbl-turn-password">TURN Password / Credential</label>
+                  <input id="input-turn-password" class="glass-input mono" type="password" placeholder="Metered TURN Password" autocomplete="off" />
+
+                  <div class="row-gap wrap-gap" style="margin-top:6px;">
+                    <button id="btn-save-turn-config" class="btn btn-primary flex-1" type="button">✓ সেভ ও চালু করুন</button>
+                    <button id="btn-clear-turn-config" class="btn btn-outline" type="button">রিসেট</button>
+                  </div>
+                </div>
+              </details>
             </div>
 
             <!-- Video Quality, FPS & Bitrate Profiles -->
@@ -900,6 +924,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=3.3.1"></script>
+  <script type="module" src="./app.js?v=3.4"></script>
 </body>
 </html>

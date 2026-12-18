@@ -263,7 +263,13 @@ const STRINGS = {
     rtcDiagTitle: "🩺 WebRTC ও কমান্ড লাইভ লগ",
     rtcDiagHint: "WebRTC বা অ্যালার্ম টেস্ট করার পর \"সব লগ কপি\" চেপে পুরো রিপোর্টটি পাঠাতে পারেন।",
     copyRtcLog: "📋 সব লগ কপি",
-    clearRtcLog: "🗑️ ক্লিয়ার"
+    clearRtcLog: "🗑️ ক্লিয়ার",
+    turnSetupTitle: "🌐 TURN Relay সেটআপ (ভিন্ন নেটওয়ার্কে WebRTC-র জন্য)",
+    turnSetupDesc: "Metered.ca ফ্রি অ্যাকাউন্টের Username ও Password একবার সেভ করলে আপনার অ্যাডমিন অ্যাকাউন্টে নিরাপদে সেভ থাকবে এবং ভিন্ন নেটওয়ার্কেও (Wi-Fi ↔ 4G) WebRTC কাজ করবে।",
+    turnSaveBtn: "✓ সেভ ও চালু করুন",
+    turnResetBtn: "রিসেট",
+    turnReady: "TURN ✓ চালু",
+    turnNotSet: "TURN: সেট নেই"
   },
   EN: {
     tagline: "Transparent Consent-Based Web Admin Control Panel",
@@ -460,7 +466,13 @@ const STRINGS = {
     rtcDiagTitle: "🩺 WebRTC & Command Live Log",
     rtcDiagHint: "After testing WebRTC or Siren, tap \"Copy All Logs\" and paste the report.",
     copyRtcLog: "📋 Copy All Logs",
-    clearRtcLog: "🗑️ Clear"
+    clearRtcLog: "🗑️ Clear",
+    turnSetupTitle: "🌐 TURN Relay Setup (Cross-Network WebRTC)",
+    turnSetupDesc: "Save your Metered.ca TURN Username & Password once. It syncs privately to your Admin account so WebRTC works across different networks (Wi-Fi ↔ 4G).",
+    turnSaveBtn: "✓ Save & Enable",
+    turnResetBtn: "Reset",
+    turnReady: "TURN ✓ Ready",
+    turnNotSet: "TURN: Not Set"
   }
 };
 
@@ -526,7 +538,10 @@ const state = {
   useBackupHighlightDeviceId: null,
   fallbackModalConfirmFn: null,
   ssFps: 0.8,
-  ssQuality: 55
+  ssQuality: 55,
+  turnUsername: localStorage.getItem("shieldsync_turn_user") || "",
+  turnCredential: localStorage.getItem("shieldsync_turn_cred") || "",
+  unsubTurnConfig: null
 };
 
 // ---------------- HELPERS ----------------
@@ -1066,8 +1081,13 @@ function applyTranslations() {
     setText("lbl-rtc-diag-hint", t.rtcDiagHint);
     setText("btn-copy-rtc-log", t.copyRtcLog);
     setText("btn-clear-rtc-log", t.clearRtcLog);
+    setText("lbl-turn-setup-title", t.turnSetupTitle);
+    setText("lbl-turn-setup-desc", t.turnSetupDesc);
+    setText("btn-save-turn-config", t.turnSaveBtn);
+    setText("btn-clear-turn-config", t.turnResetBtn);
     renderRtcDiagPanel();
     updateBackupAuthButton();
+    updateTurnConfigUi();
 
     setText("lbl-global-updater-title", t.updaterTitle);
     setText("lbl-global-updater-sub", t.updaterSub);
@@ -1234,12 +1254,138 @@ function clearAllListeners() {
     try { state.unsubReleaseHistory(); } catch (_) {}
     state.unsubReleaseHistory = null;
   }
+  if (state.unsubTurnConfig) {
+    try { state.unsubTurnConfig(); } catch (_) {}
+    state.unsubTurnConfig = null;
+  }
   clearAllPendingFlashlights();
   clearAllPendingSirens();
   state.recentCommands = [];
   state.auditLogs = [];
   state.loadedTabs.clear();
   clearDetailListeners();
+}
+
+function updateTurnConfigUi() {
+  const hasTurn = Boolean(state.turnUsername && state.turnCredential);
+  const t = STRINGS[state.lang] || STRINGS.BN;
+  const pill = $("turn-status-pill");
+  const badge = $("badge-turn-state");
+  if (pill) {
+    pill.textContent = hasTurn ? t.turnReady : t.turnNotSet;
+    pill.className = `pill-badge mono ${hasTurn ? "badge-emerald" : "badge-amber"}`;
+  }
+  if (badge) {
+    badge.textContent = hasTurn ? "ACTIVE" : "Not Set";
+    badge.className = `pill-badge mono ${hasTurn ? "badge-emerald" : "badge-amber"}`;
+  }
+  if ($("input-turn-username") && document.activeElement !== $("input-turn-username")) {
+    $("input-turn-username").value = state.turnUsername || "";
+  }
+  if ($("input-turn-password") && document.activeElement !== $("input-turn-password")) {
+    $("input-turn-password").value = state.turnCredential || "";
+  }
+}
+
+function subscribeTurnConfig(user) {
+  if (state.unsubTurnConfig) {
+    try { state.unsubTurnConfig(); } catch (_) {}
+    state.unsubTurnConfig = null;
+  }
+  if (!user) return;
+  updateTurnConfigUi();
+  state.unsubTurnConfig = onSnapshot(
+    doc(db, "turn_configs", user.uid),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        const u = String(data.username || "").trim();
+        const c = String(data.credential || "").trim();
+        state.turnUsername = u;
+        state.turnCredential = c;
+        if (u) localStorage.setItem("shieldsync_turn_user", u);
+        else localStorage.removeItem("shieldsync_turn_user");
+        if (c) localStorage.setItem("shieldsync_turn_cred", c);
+        else localStorage.removeItem("shieldsync_turn_cred");
+      }
+      updateTurnConfigUi();
+    },
+    () => {
+      updateTurnConfigUi();
+    }
+  );
+}
+
+async function saveTurnConfig() {
+  const u = ($("input-turn-username")?.value || "").trim();
+  const c = ($("input-turn-password")?.value || "").trim();
+  if (!u || !c) {
+    showToast(state.lang === "BN" ? "TURN Username ও Password দুটোই দিন" : "Enter both TURN Username and Password");
+    return;
+  }
+  state.turnUsername = u;
+  state.turnCredential = c;
+  localStorage.setItem("shieldsync_turn_user", u);
+  localStorage.setItem("shieldsync_turn_cred", c);
+  updateTurnConfigUi();
+  if ($("turn-setup-accordion")) $("turn-setup-accordion").open = false;
+
+  if (state.user) {
+    try {
+      await setDoc(doc(db, "turn_configs", state.user.uid), {
+        adminUid: state.user.uid,
+        username: u,
+        credential: c,
+        updatedAt: serverTimestamp()
+      });
+      showToast(state.lang === "BN" ? "✓ TURN সেটিংস সেভ ও অ্যাকাউন্টে সিঙ্ক হয়েছে!" : "✓ TURN config saved & synced to your account!");
+    } catch (err) {
+      showToast(state.lang === "BN" ? "✓ ব্রাউজারে TURN সেভ হয়েছে (সিঙ্ক হয়নি: " + formatFirestoreError(err) + ")" : "Saved locally: " + formatFirestoreError(err));
+    }
+  }
+}
+
+async function clearTurnConfig() {
+  state.turnUsername = "";
+  state.turnCredential = "";
+  localStorage.removeItem("shieldsync_turn_user");
+  localStorage.removeItem("shieldsync_turn_cred");
+  if ($("input-turn-username")) $("input-turn-username").value = "";
+  if ($("input-turn-password")) $("input-turn-password").value = "";
+  updateTurnConfigUi();
+  if (state.user) {
+    await deleteDoc(doc(db, "turn_configs", state.user.uid)).catch(() => {});
+  }
+  showToast(state.lang === "BN" ? "TURN সেটিংস রিসেট হয়েছে" : "TURN settings cleared");
+}
+
+function buildIceServers() {
+  const servers = [
+    {
+      urls: [
+        "stun:stun.l.google.com:19302",
+        "stun:stun1.l.google.com:19302",
+        "stun:stun.relay.metered.ca:80"
+      ]
+    }
+  ];
+  const u = (state.turnUsername || "").trim();
+  const c = (state.turnCredential || "").trim();
+  if (u && c) {
+    servers.push(
+      {
+        urls: [
+          "turn:global.relay.metered.ca:80",
+          "turn:global.relay.metered.ca:80?transport=tcp",
+          "turn:global.relay.metered.ca:443",
+          "turns:global.relay.metered.ca:443?transport=tcp"
+        ],
+        username: u,
+        credential: c
+      }
+    );
+  }
+  return servers;
 }
 
 async function loadReleaseHistoryOnce(uid) {
@@ -3862,18 +4008,13 @@ async function startWebRtcSession({
     return sessionId;
   }
 
+  const iceServers = buildIceServers();
+  const hasTurn = Boolean(state.turnUsername && state.turnCredential);
+  appendRtcDiag("ICE_CFG", `hasTurn=${hasTurn} entries=${iceServers.length}`);
+
   const pc = new RTCPeerConnection({
-    iceServers: [
-      {
-        urls: [
-          "stun:stun.l.google.com:19302",
-          "stun:stun1.l.google.com:19302",
-          "stun:stun2.l.google.com:19302",
-          "stun:stun3.l.google.com:19302",
-          "stun:stun4.l.google.com:19302"
-        ]
-      }
-    ]
+    iceServers,
+    iceCandidatePoolSize: hasTurn ? 2 : 0
   });
   state.rtcPc = pc;
 
@@ -3918,6 +4059,15 @@ async function startWebRtcSession({
   pc.onconnectionstatechange = () => {
     if (state.rtcSessionId !== sessionId) return;
     appendRtcDiag("RTC_CONN_STATE", pc.connectionState);
+    if (pc.connectionState === "failed" && !state.rtcConnectedOnce) {
+      if (state.rtcTimeoutId) {
+        clearTimeout(state.rtcTimeoutId);
+        state.rtcTimeoutId = null;
+      }
+      state.rtcConnState = "FAILED";
+      updateRtcStatusPill();
+      fireFailOnce("CONN_FAILED");
+    }
   };
 
   pc.onicecandidateerror = (ev) => {
@@ -4069,6 +4219,15 @@ async function startWebRtcSession({
             recCands: Array.isArray(data.receiverCandidates) ? data.receiverCandidates.length : 0,
             adminCands: Array.isArray(data.adminCandidates) ? data.adminCandidates.length : 0
           });
+          if (data.status === "ENDED" && remoteDescSet && !state.rtcConnectedOnce) {
+            if (state.rtcTimeoutId) {
+              clearTimeout(state.rtcTimeoutId);
+              state.rtcTimeoutId = null;
+            }
+            state.rtcConnState = "FAILED";
+            updateRtcStatusPill();
+            fireFailOnce("RECEIVER_ENDED");
+          }
         }
         if (!remoteDescSet && data.answerSdp) {
           remoteDescSet = true;
@@ -4256,6 +4415,11 @@ function triggerCaptureWebRtcFirst(type, stream) {
           loadPreRecordedOnce(dev.id);
         }
       }, 3800);
+      setTimeout(() => {
+        if (state.selectedDeviceId === dev.id) {
+          loadPreRecordedOnce(dev.id);
+        }
+      }, 8000);
     }
   };
 
@@ -5013,6 +5177,11 @@ function bindEvents() {
     on("btn-signout", "onclick", async () => {
       clearAllListeners();
       clearPairingCodeUi();
+      state.turnUsername = "";
+      state.turnCredential = "";
+      localStorage.removeItem("shieldsync_turn_user");
+      localStorage.removeItem("shieldsync_turn_cred");
+      updateTurnConfigUi();
       state.googleIdToken = "";
       sessionStorage.removeItem("atr_google_id_token");
       await signOut(backupAuth).catch(() => {});
@@ -5318,6 +5487,15 @@ function bindEvents() {
     });
     on("btn-copy-rtc-log", "onclick", copyFullRtcDiag);
     on("btn-clear-rtc-log", "onclick", clearRtcDiag);
+    on("btn-save-turn-config", "onclick", saveTurnConfig);
+    on("btn-clear-turn-config", "onclick", clearTurnConfig);
+    on("turn-status-pill", "onclick", () => {
+      const acc = $("turn-setup-accordion");
+      if (acc) {
+        acc.open = true;
+        acc.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
 
     // Slide-over Updater Drawer (Three-Bar Menu)
     const openUpdaterDrawer = () => {
@@ -5486,6 +5664,7 @@ onAuthStateChanged(auth, (user) => {
       syncBackupSignInWithToken(state.googleIdToken);
     }
     ensurePersistentPairingCode(user);
+    subscribeTurnConfig(user);
     subscribeAdminDevices(user);
     if (state.selectedDeviceId) {
       subscribeSelectedDeviceStreams(state.selectedDeviceId);
