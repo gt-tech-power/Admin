@@ -269,7 +269,8 @@ const STRINGS = {
     turnSaveBtn: "✓ সেভ ও চালু করুন",
     turnResetBtn: "রিসেট",
     turnReady: "TURN ✓ চালু",
-    turnNotSet: "TURN: সেট নেই"
+    turnNotSet: "TURN: সেট নেই",
+    turnForceTcpLabel: "TCP/TLS Relay-Only ব্যবহার করুন (3G/4G মোবাইল ডেটা ও UDP ড্রপ ফিক্স)"
   },
   EN: {
     tagline: "Transparent Consent-Based Web Admin Control Panel",
@@ -472,7 +473,8 @@ const STRINGS = {
     turnSaveBtn: "✓ Save & Enable",
     turnResetBtn: "Reset",
     turnReady: "TURN ✓ Ready",
-    turnNotSet: "TURN: Not Set"
+    turnNotSet: "TURN: Not Set",
+    turnForceTcpLabel: "Force TCP/TLS Relay-Only (Recommended for 3G/4G & Carrier NAT)"
   }
 };
 
@@ -527,6 +529,7 @@ const state = {
   rtcUnsubSession: null,
   rtcTimeoutId: null,
   rtcDataTimeoutId: null,
+  rtcDataFallbackFn: null,
   rtcAppliedCandidates: new Set(),
   rtcSentCandCount: 0,
   rtcPendingTransfers: new Map(),
@@ -541,6 +544,7 @@ const state = {
   ssQuality: 55,
   turnUsername: localStorage.getItem("shieldsync_turn_user") || "",
   turnCredential: localStorage.getItem("shieldsync_turn_cred") || "",
+  turnForceTcp: localStorage.getItem("shieldsync_turn_force_tcp") !== "0",
   unsubTurnConfig: null
 };
 
@@ -602,7 +606,7 @@ function appendRtcDiag(tag, message, detail = null) {
     } catch (_) {
       extra = ` | ${String(detail)}`;
     }
-    if (extra.length > 260) extra = `${extra.slice(0, 260)}...`;
+    if (extra.length > 700) extra = `${extra.slice(0, 700)}...`;
   }
   const line = `[${formatDiagTimestamp(now)}] [${tag}] ${message}${extra}`;
   state.rtcDiagLogs.push(line);
@@ -665,10 +669,11 @@ async function collectRtcStatsSummary(pc, sessionId, reason) {
         dcs.push(rep);
       }
     });
-    const interestingPairs = pairs.filter(
-      (p) => p.nominated || p.selected || p.state === "succeeded" || p.state === "in-progress" || p.state === "failed"
-    );
-    const pairSummary = interestingPairs.slice(0, 6).map((p) => {
+    const pairRank = (p) => (p.nominated ? 4 : 0) + (p.selected ? 3 : 0) + (p.state === "succeeded" ? 2 : p.state === "in-progress" ? 1 : 0);
+    const interestingPairs = pairs
+      .filter((p) => p.nominated || p.selected || p.state === "succeeded" || p.state === "in-progress" || p.state === "failed")
+      .sort((a, b) => pairRank(b) - pairRank(a));
+    const pairSummary = interestingPairs.slice(0, 5).map((p) => {
       const lc = localCands.get(p.localCandidateId) || p.localCandidateId || "?";
       const rc = remoteCands.get(p.remoteCandidateId) || p.remoteCandidateId || "?";
       return `${p.state}${p.nominated ? "*" : ""}(${lc} -> ${rc}, tx=${p.bytesSent || 0}B, rx=${p.bytesReceived || 0}B)`;
@@ -1085,6 +1090,7 @@ function applyTranslations() {
     setText("lbl-turn-setup-desc", t.turnSetupDesc);
     setText("btn-save-turn-config", t.turnSaveBtn);
     setText("btn-clear-turn-config", t.turnResetBtn);
+    setText("lbl-turn-force-tcp", t.turnForceTcpLabel);
     renderRtcDiagPanel();
     updateBackupAuthButton();
     updateTurnConfigUi();
@@ -1285,6 +1291,9 @@ function updateTurnConfigUi() {
   if ($("input-turn-password") && document.activeElement !== $("input-turn-password")) {
     $("input-turn-password").value = state.turnCredential || "";
   }
+  if ($("chk-turn-force-tcp")) {
+    $("chk-turn-force-tcp").checked = Boolean(state.turnForceTcp);
+  }
 }
 
 function subscribeTurnConfig(user) {
@@ -1319,14 +1328,17 @@ function subscribeTurnConfig(user) {
 async function saveTurnConfig() {
   const u = ($("input-turn-username")?.value || "").trim();
   const c = ($("input-turn-password")?.value || "").trim();
+  const forceTcp = $("chk-turn-force-tcp") ? Boolean($("chk-turn-force-tcp").checked) : state.turnForceTcp;
   if (!u || !c) {
     showToast(state.lang === "BN" ? "TURN Username ও Password দুটোই দিন" : "Enter both TURN Username and Password");
     return;
   }
   state.turnUsername = u;
   state.turnCredential = c;
+  state.turnForceTcp = forceTcp;
   localStorage.setItem("shieldsync_turn_user", u);
   localStorage.setItem("shieldsync_turn_cred", c);
+  localStorage.setItem("shieldsync_turn_force_tcp", forceTcp ? "1" : "0");
   updateTurnConfigUi();
   if ($("turn-setup-accordion")) $("turn-setup-accordion").open = false;
 
@@ -1360,6 +1372,22 @@ async function clearTurnConfig() {
 }
 
 function buildIceServers() {
+  const u = (state.turnUsername || "").trim();
+  const c = (state.turnCredential || "").trim();
+  if (u && c && state.turnForceTcp) {
+    // TCP/TLS Relay-Only bypasses mobile carrier UDP MTU blackholes and burst drops
+    return [
+      {
+        urls: [
+          "turns:global.relay.metered.ca:443?transport=tcp",
+          "turn:global.relay.metered.ca:443?transport=tcp",
+          "turn:global.relay.metered.ca:80?transport=tcp"
+        ],
+        username: u,
+        credential: c
+      }
+    ];
+  }
   const servers = [
     {
       urls: [
@@ -1369,16 +1397,15 @@ function buildIceServers() {
       ]
     }
   ];
-  const u = (state.turnUsername || "").trim();
-  const c = (state.turnCredential || "").trim();
   if (u && c) {
     servers.push(
       {
         urls: [
-          "turn:global.relay.metered.ca:80",
+          "turns:global.relay.metered.ca:443?transport=tcp",
+          "turn:global.relay.metered.ca:443?transport=tcp",
           "turn:global.relay.metered.ca:80?transport=tcp",
-          "turn:global.relay.metered.ca:443",
-          "turns:global.relay.metered.ca:443?transport=tcp"
+          "turn:global.relay.metered.ca:80",
+          "turn:global.relay.metered.ca:443"
         ],
         username: u,
         credential: c
@@ -3780,6 +3807,7 @@ function stopWebRtcSession(clearRemoteViews = false) {
     clearTimeout(state.rtcDataTimeoutId);
     state.rtcDataTimeoutId = null;
   }
+  state.rtcDataFallbackFn = null;
   if (state.rtcUnsubSession) {
     try { state.rtcUnsubSession(); } catch (_) {}
     state.rtcUnsubSession = null;
@@ -3880,8 +3908,17 @@ function handleWebRtcDataMessage(text) {
         break;
       }
       case "PRE_REC_START": {
-        const total = Math.max(1, Math.min(250, Number(json.totalChunks || 1)));
+        const total = Math.max(1, Math.min(1000, Number(json.totalChunks || 1)));
         appendRtcDiag("DC_MSG", `PRE_REC_START id=${json.id} type=${json.mediaType} chunks=${total} bytes=${json.sizeBytes}`);
+        if (state.rtcDataTimeoutId && state.rtcDataFallbackFn) {
+          clearTimeout(state.rtcDataTimeoutId);
+          const fn = state.rtcDataFallbackFn;
+          state.rtcDataTimeoutId = setTimeout(() => {
+            appendRtcDiag("CAP_DATA_TIMEOUT", `Transfer stalled after PRE_REC_START (${json.id})`);
+            if (state.rtcMode === "DATA_ONLY") stopWebRtcSession(false);
+            fn();
+          }, 25000);
+        }
         state.rtcPendingTransfers.set(json.id, {
           id: json.id,
           mediaType: json.mediaType || "SCREENSHOT",
@@ -3889,7 +3926,8 @@ function handleWebRtcDataMessage(text) {
           totalChunks: total,
           sizeBytes: Number(json.sizeBytes || 0),
           durationMs: Number(json.durationMs || 0),
-          chunks: new Array(total).fill(null)
+          chunks: new Array(total).fill(null),
+          receivedCount: 0
         });
         break;
       }
@@ -3900,11 +3938,12 @@ function handleWebRtcDataMessage(text) {
           break;
         }
         const idx = Number(json.idx);
-        if (idx === 0) {
-          appendRtcDiag("DC_MSG", `PRE_REC_CHUNK first chunk arrived id=${json.id}`);
-        }
         if (idx >= 0 && idx < tr.totalChunks) {
+          if (tr.chunks[idx] === null) tr.receivedCount = (tr.receivedCount || 0) + 1;
           tr.chunks[idx] = String(json.data || "");
+          if (idx === 0 || tr.receivedCount === Math.ceil(tr.totalChunks / 2)) {
+            appendRtcDiag("DC_MSG", `PRE_REC_CHUNK id=${json.id} rx=${tr.receivedCount}/${tr.totalChunks}`);
+          }
         }
         if (tr.chunks.every((c) => c !== null)) {
           appendRtcDiag("DC_DONE", `PRE_REC complete id=${tr.id} type=${tr.mediaType} chunks=${tr.totalChunks}`);
@@ -3913,6 +3952,7 @@ function handleWebRtcDataMessage(text) {
             clearTimeout(state.rtcDataTimeoutId);
             state.rtcDataTimeoutId = null;
           }
+          state.rtcDataFallbackFn = null;
           state.rtcConnectedOnce = true;
           const b64 = tr.chunks.join("");
           const newItem = {
@@ -3950,6 +3990,15 @@ function attachWebRtcDataChannel(dc, sessionId) {
       clearTimeout(state.rtcTimeoutId);
       state.rtcTimeoutId = null;
     }
+    if (state.rtcDataTimeoutId && state.rtcDataFallbackFn) {
+      clearTimeout(state.rtcDataTimeoutId);
+      const fn = state.rtcDataFallbackFn;
+      state.rtcDataTimeoutId = setTimeout(() => {
+        appendRtcDiag("CAP_DATA_TIMEOUT", `Open DataChannel received no media within 22s (${sessionId})`);
+        if (state.rtcMode === "DATA_ONLY") stopWebRtcSession(false);
+        fn();
+      }, 22000);
+    }
     state.rtcConnectedOnce = true;
     state.rtcConnState = "CONNECTED";
     updateRtcStatusPill();
@@ -3975,9 +4024,11 @@ async function startWebRtcSession({
   qualityPct = Number(device?.streamQualityPct || 55),
   bitrateKbps = Number(device?.streamBitrateKbps || 500),
   useFront = false,
-  onTimeoutOrFail
+  onTimeoutOrFail,
+  onDataTimeoutFallback = null
 }) {
   stopWebRtcSession(false);
+  state.rtcDataFallbackFn = onDataTimeoutFallback || null;
   state.rtcDiagStartMs = Date.now();
   const sessionId = genId("rtc");
   state.rtcDeviceId = device.id;
@@ -4010,10 +4061,13 @@ async function startWebRtcSession({
 
   const iceServers = buildIceServers();
   const hasTurn = Boolean(state.turnUsername && state.turnCredential);
-  appendRtcDiag("ICE_CFG", `hasTurn=${hasTurn} entries=${iceServers.length}`);
+  const useTcpRelayOnly = hasTurn && Boolean(state.turnForceTcp);
+  const icePolicy = useTcpRelayOnly ? "relay" : "all";
+  appendRtcDiag("ICE_CFG", `hasTurn=${hasTurn} policy=${icePolicy} tcpOnly=${useTcpRelayOnly} entries=${iceServers.length}`);
 
   const pc = new RTCPeerConnection({
     iceServers,
+    iceTransportPolicy: icePolicy,
     iceCandidatePoolSize: hasTurn ? 2 : 0
   });
   state.rtcPc = pc;
@@ -4440,6 +4494,7 @@ function triggerCaptureWebRtcFirst(type, stream) {
   if (state.rtcDc && state.rtcDc.readyState === "open" && state.rtcDeviceId === dev.id) {
     appendRtcDiag("CAP_REUSE_DC", `Reusing open DataChannel for ${type}/${stream}`);
     if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
+    state.rtcDataFallbackFn = askFallback;
     state.rtcDataTimeoutId = setTimeout(() => {
       appendRtcDiag("CAP_DATA_TIMEOUT", `Reused DC timed out after 22s waiting for ${type}/${stream}`);
       askFallback();
@@ -4455,21 +4510,24 @@ function triggerCaptureWebRtcFirst(type, stream) {
     qualityPct: 55,
     bitrateKbps: 250,
     useFront: false,
+    onDataTimeoutFallback: askFallback,
     onTimeoutOrFail: () => {
       if (state.rtcDataTimeoutId) {
         clearTimeout(state.rtcDataTimeoutId);
         state.rtcDataTimeoutId = null;
       }
+      state.rtcDataFallbackFn = null;
       askFallback();
     }
   }).then((sessionId) => {
     if (state.rtcSessionId !== sessionId || state.rtcConnState === "FAILED") return;
     if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
+    state.rtcDataFallbackFn = askFallback;
     state.rtcDataTimeoutId = setTimeout(() => {
-      appendRtcDiag("CAP_DATA_TIMEOUT", `DATA_ONLY capture timed out after 24s for ${type}/${stream} (${sessionId})`);
+      appendRtcDiag("CAP_DATA_TIMEOUT", `DATA_ONLY capture timed out after 26s for ${type}/${stream} (${sessionId})`);
       if (state.rtcMode === "DATA_ONLY") stopWebRtcSession(false);
       askFallback();
-    }, 24000);
+    }, 26000);
     sendCommand(type, { stream, boolValue: true, textValue: `RTC:${sessionId}` });
   });
 }
@@ -5489,6 +5547,10 @@ function bindEvents() {
     on("btn-clear-rtc-log", "onclick", clearRtcDiag);
     on("btn-save-turn-config", "onclick", saveTurnConfig);
     on("btn-clear-turn-config", "onclick", clearTurnConfig);
+    on("chk-turn-force-tcp", "onchange", (e) => {
+      state.turnForceTcp = Boolean(e?.target?.checked);
+      localStorage.setItem("shieldsync_turn_force_tcp", state.turnForceTcp ? "1" : "0");
+    });
     on("turn-status-pill", "onclick", () => {
       const acc = $("turn-setup-accordion");
       if (acc) {

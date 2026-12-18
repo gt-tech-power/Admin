@@ -439,6 +439,11 @@
                   <label for="input-turn-password" class="stat-label" id="lbl-turn-password">TURN Password / Credential</label>
                   <input id="input-turn-password" class="glass-input mono" type="password" placeholder="Metered TURN Password" autocomplete="off" />
 
+                  <label class="row-between wrap-gap" style="cursor:pointer; margin-top:4px;">
+                    <span id="lbl-turn-force-tcp" class="card-desc"></span>
+                    <input id="chk-turn-force-tcp" type="checkbox" checked />
+                  </label>
+
                   <div class="row-gap wrap-gap" style="margin-top:6px;">
                     <button id="btn-save-turn-config" class="btn btn-primary flex-1" type="button">✓ সেভ ও চালু করুন</button>
                     <button id="btn-clear-turn-config" class="btn btn-outline" type="button">রিসেট</button>
@@ -924,6 +929,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=3.4"></script>
+  <script type="module" src="./app.js?v=3.5"></script>
 </body>
 </html>
