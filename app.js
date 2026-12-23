@@ -545,7 +545,8 @@ const state = {
   turnUsername: localStorage.getItem("shieldsync_turn_user") || "",
   turnCredential: localStorage.getItem("shieldsync_turn_cred") || "",
   turnForceTcp: localStorage.getItem("shieldsync_turn_force_tcp") !== "0",
-  unsubTurnConfig: null
+  unsubTurnConfig: null,
+  captureInFlightUntilMs: 0
 };
 
 // ---------------- HELPERS ----------------
@@ -3808,6 +3809,7 @@ function stopWebRtcSession(clearRemoteViews = false) {
     state.rtcDataTimeoutId = null;
   }
   state.rtcDataFallbackFn = null;
+  setCaptureButtonsBusy(false);
   if (state.rtcUnsubSession) {
     try { state.rtcUnsubSession(); } catch (_) {}
     state.rtcUnsubSession = null;
@@ -3898,6 +3900,7 @@ function handleWebRtcDataMessage(text) {
             state.rtcDataTimeoutId = null;
           }
           state.rtcConnectedOnce = true;
+          setCaptureButtonsBusy(false);
           const bgImg = $("highlight-bg-img");
           if (bgImg) {
             bgImg.src = `data:image/jpeg;base64,${json.b64}`;
@@ -3954,6 +3957,7 @@ function handleWebRtcDataMessage(text) {
           }
           state.rtcDataFallbackFn = null;
           state.rtcConnectedOnce = true;
+          setCaptureButtonsBusy(false);
           const b64 = tr.chunks.join("");
           const newItem = {
             id: `rtc_${tr.id}`,
@@ -4437,6 +4441,34 @@ function startWebRtcLiveFlow(mode, { useFront = false, fps = null, qualityPct = 
   });
 }
 
+function setCaptureButtonsBusy(busy) {
+  state.captureInFlightUntilMs = busy ? Date.now() + 26000 : 0;
+  ["btn-prerec-screenshot", "btn-prerec-cam-back", "btn-prerec-cam-front", "btn-highlight-shot-sync"].forEach((id) => {
+    const el = $(id);
+    if (el) el.disabled = Boolean(busy);
+  });
+}
+
+async function fetchLatestFailureReasonForCommand(deviceId, cmdType) {
+  if (!state.user || !deviceId) return "";
+  try {
+    const snap = await getDocs(
+      query(collection(db, "devices", deviceId, "audit_logs"), where("adminUid", "==", state.user.uid))
+    );
+    const logs = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0));
+    state.auditLogs = logs.slice(0, 10);
+    renderAuditLogs(state.auditLogs);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const recent = logs.find((l) => l.action === cmdType && (!l.createdAt?.seconds || nowSec - l.createdAt.seconds <= 120));
+    if (recent && recent.status !== "EXECUTED" && recent.detail) {
+      return String(recent.detail);
+    }
+  } catch (_) {}
+  return "";
+}
+
 function triggerCaptureWebRtcFirst(type, stream) {
   const dev = getSelectedDevice();
   if (!dev || !state.user) return;
@@ -4446,8 +4478,13 @@ function triggerCaptureWebRtcFirst(type, stream) {
     return;
   }
   const bn = state.lang === "BN";
+  if (type !== "STOP_AUDIO_RECORD" && state.captureInFlightUntilMs > Date.now()) {
+    showToast(bn ? "আগের ক্যাপচার এখনো চলছে, একটু অপেক্ষা করুন..." : "Previous capture still in progress...");
+    return;
+  }
   const backupStream = stream ? `${stream}_RETRY_BACKUP` : "RETRY_BACKUP";
   appendRtcDiag("CAP_FLOW", `Capture requested: ${type} stream=${stream}`);
+  setCaptureButtonsBusy(true);
 
   const triggerBackupCapture = async () => {
     appendRtcDiag("BACKUP_CAP_GO", `User accepted Backup #2 capture for ${type}/${backupStream}`);
@@ -4478,21 +4515,32 @@ function triggerCaptureWebRtcFirst(type, stream) {
   };
 
   let fallbackShown = false;
-  const askFallback = () => {
+  const askFallback = async () => {
     if (fallbackShown) return;
     fallbackShown = true;
+    setCaptureButtonsBusy(false);
     appendRtcDiag("CAP_FALLBACK", `Showing Backup #2 prompt for ${type}/${stream}`);
+    const reason = await fetchLatestFailureReasonForCommand(dev.id, type);
+    if (reason) {
+      appendRtcDiag("CAP_REASON", `Latest receiver error for ${type}: ${reason}`);
+    }
+    const baseMsg = bn
+      ? "WebRTC দিয়ে ফাইল আনা যায়নি। ব্যাকআপ Firebase (#2) ব্যবহার করবেন?"
+      : "Could not transfer via WebRTC P2P. Use Backup Firebase (#2) instead?";
     showBackupFallbackModal(
       bn ? "WebRTC কানেক্ট করা যায়নি" : "WebRTC Connection Failed",
-      bn
-        ? "WebRTC দিয়ে ফাইল আনা যায়নি। ব্যাকআপ Firebase (#2) ব্যবহার করবেন?"
-        : "Could not transfer via WebRTC P2P. Use Backup Firebase (#2) instead?",
+      reason ? `${baseMsg}\n\n(${bn ? "কারণ" : "Reason"}: ${reason})` : baseMsg,
       triggerBackupCapture
     );
   };
 
-  if (state.rtcDc && state.rtcDc.readyState === "open" && state.rtcDeviceId === dev.id) {
-    appendRtcDiag("CAP_REUSE_DC", `Reusing open DataChannel for ${type}/${stream}`);
+  const pcAlive = Boolean(
+    state.rtcPc &&
+    (state.rtcPc.iceConnectionState === "connected" || state.rtcPc.iceConnectionState === "completed") &&
+    state.rtcPc.connectionState === "connected"
+  );
+  if (pcAlive && state.rtcDc && state.rtcDc.readyState === "open" && state.rtcDeviceId === dev.id) {
+    appendRtcDiag("CAP_REUSE_DC", `Reusing healthy DataChannel for ${type}/${stream}`);
     if (state.rtcDataTimeoutId) clearTimeout(state.rtcDataTimeoutId);
     state.rtcDataFallbackFn = askFallback;
     state.rtcDataTimeoutId = setTimeout(() => {
@@ -4501,6 +4549,9 @@ function triggerCaptureWebRtcFirst(type, stream) {
     }, 22000);
     sendCommand(type, { stream, boolValue: true, textValue: "RTC:" });
     return;
+  }
+  if (state.rtcDc && !pcAlive && state.rtcDeviceId === dev.id) {
+    appendRtcDiag("CAP_DC_STALE", `Discarding stale DC (ice=${state.rtcPc?.iceConnectionState || "none"}, conn=${state.rtcPc?.connectionState || "none"})`);
   }
 
   startWebRtcSession({
