@@ -270,7 +270,7 @@ const STRINGS = {
     turnResetBtn: "রিসেট",
     turnReady: "TURN ✓ চালু",
     turnNotSet: "TURN: সেট নেই",
-    turnForceTcpLabel: "TCP/TLS Relay-Only ব্যবহার করুন (3G/4G মোবাইল ডেটা ও UDP ড্রপ ফিক্স)",
+    turnForceTcpLabel: "শুধু TCP/TLS Relay-Only ব্যবহার করুন (সাধারণত বন্ধ রাখুন — এক Wi-Fi-তে বন্ধ না রাখলে WebRTC আটকে যেতে পারে)",
     fcmSetupTitle: "🔔 FCM Wake Push সেটআপ (স্লিপ ফোন জাগাতে — ফ্রি, কার্ড ছাড়া)",
     fcmSetupDesc: "Cloudflare Worker URL একবার সেভ করলে আপনার অ্যাডমিন অ্যাকাউন্টে নিরাপদে সিঙ্ক থাকবে। কমান্ড পাঠানোর সাথে সাথেই এটি ঘুমন্ত ফোনকে (v3.4+) High-Priority Push দিয়ে জাগিয়ে তুলবে।",
     fcmSaveBtn: "✓ সেভ ও চালু করুন",
@@ -479,7 +479,7 @@ const STRINGS = {
     turnResetBtn: "Reset",
     turnReady: "TURN ✓ Ready",
     turnNotSet: "TURN: Not Set",
-    turnForceTcpLabel: "Force TCP/TLS Relay-Only (Recommended for 3G/4G & Carrier NAT)",
+    turnForceTcpLabel: "Force TCP/TLS Relay-Only (Keep OFF for normal use & same Wi-Fi; enable only if UDP is blocked)",
     fcmSetupTitle: "🔔 FCM Wake Push Setup (Free, No Card / Cloudflare Worker)",
     fcmSetupDesc: "Save your Cloudflare Worker URL once. It syncs privately to your Admin account and sends a High-Priority FCM wake push whenever you send a command to a sleeping v3.4+ phone.",
     fcmSaveBtn: "✓ Save & Enable",
@@ -554,7 +554,7 @@ const state = {
   ssQuality: 55,
   turnUsername: localStorage.getItem("shieldsync_turn_user") || "",
   turnCredential: localStorage.getItem("shieldsync_turn_cred") || "",
-  turnForceTcp: localStorage.getItem("shieldsync_turn_force_tcp") !== "0",
+  turnForceTcp: localStorage.getItem("shieldsync_turn_relay_only") === "1",
   unsubTurnConfig: null,
   fcmWorkerUrl: localStorage.getItem("shieldsync_fcm_worker_url") || "",
   unsubPushConfig: null,
@@ -1362,7 +1362,7 @@ async function saveTurnConfig() {
   state.turnForceTcp = forceTcp;
   localStorage.setItem("shieldsync_turn_user", u);
   localStorage.setItem("shieldsync_turn_cred", c);
-  localStorage.setItem("shieldsync_turn_force_tcp", forceTcp ? "1" : "0");
+  localStorage.setItem("shieldsync_turn_relay_only", forceTcp ? "1" : "0");
   updateTurnConfigUi();
   if ($("turn-setup-accordion")) $("turn-setup-accordion").open = false;
 
@@ -1560,12 +1560,11 @@ function buildIceServers() {
   const u = (state.turnUsername || "").trim();
   const c = (state.turnCredential || "").trim();
   if (u && c && state.turnForceTcp) {
-    // TCP/TLS Relay-Only bypasses mobile carrier UDP MTU blackholes and burst drops
+    // Optional strict TCP/TLS Relay-Only mode (opt-in only; breaks LAN direct if TURN rejects allocate)
     return [
       {
         urls: [
           "turns:global.relay.metered.ca:443?transport=tcp",
-          "turn:global.relay.metered.ca:443?transport=tcp",
           "turn:global.relay.metered.ca:80?transport=tcp"
         ],
         username: u,
@@ -1587,7 +1586,6 @@ function buildIceServers() {
       {
         urls: [
           "turns:global.relay.metered.ca:443?transport=tcp",
-          "turn:global.relay.metered.ca:443?transport=tcp",
           "turn:global.relay.metered.ca:80?transport=tcp",
           "turn:global.relay.metered.ca:80",
           "turn:global.relay.metered.ca:443"
@@ -5792,7 +5790,7 @@ function bindEvents() {
     on("btn-clear-fcm-config", "onclick", clearFcmConfig);
     on("chk-turn-force-tcp", "onchange", (e) => {
       state.turnForceTcp = Boolean(e?.target?.checked);
-      localStorage.setItem("shieldsync_turn_force_tcp", state.turnForceTcp ? "1" : "0");
+      localStorage.setItem("shieldsync_turn_relay_only", state.turnForceTcp ? "1" : "0");
     });
     on("turn-status-pill", "onclick", () => {
       const acc = $("turn-setup-accordion");
