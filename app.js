@@ -270,7 +270,12 @@ const STRINGS = {
     turnResetBtn: "রিসেট",
     turnReady: "TURN ✓ চালু",
     turnNotSet: "TURN: সেট নেই",
-    turnForceTcpLabel: "TCP/TLS Relay-Only ব্যবহার করুন (3G/4G মোবাইল ডেটা ও UDP ড্রপ ফিক্স)"
+    turnForceTcpLabel: "TCP/TLS Relay-Only ব্যবহার করুন (3G/4G মোবাইল ডেটা ও UDP ড্রপ ফিক্স)",
+    fcmSetupTitle: "🔔 FCM Wake Push সেটআপ (স্লিপ ফোন জাগাতে — ফ্রি, কার্ড ছাড়া)",
+    fcmSetupDesc: "Cloudflare Worker URL একবার সেভ করলে আপনার অ্যাডমিন অ্যাকাউন্টে নিরাপদে সিঙ্ক থাকবে। কমান্ড পাঠানোর সাথে সাথেই এটি ঘুমন্ত ফোনকে (v3.4+) High-Priority Push দিয়ে জাগিয়ে তুলবে।",
+    fcmSaveBtn: "✓ সেভ ও চালু করুন",
+    fcmTestBtn: "টেস্ট",
+    fcmResetBtn: "রিসেট"
   },
   EN: {
     tagline: "Transparent Consent-Based Web Admin Control Panel",
@@ -474,7 +479,12 @@ const STRINGS = {
     turnResetBtn: "Reset",
     turnReady: "TURN ✓ Ready",
     turnNotSet: "TURN: Not Set",
-    turnForceTcpLabel: "Force TCP/TLS Relay-Only (Recommended for 3G/4G & Carrier NAT)"
+    turnForceTcpLabel: "Force TCP/TLS Relay-Only (Recommended for 3G/4G & Carrier NAT)",
+    fcmSetupTitle: "🔔 FCM Wake Push Setup (Free, No Card / Cloudflare Worker)",
+    fcmSetupDesc: "Save your Cloudflare Worker URL once. It syncs privately to your Admin account and sends a High-Priority FCM wake push whenever you send a command to a sleeping v3.4+ phone.",
+    fcmSaveBtn: "✓ Save & Enable",
+    fcmTestBtn: "Test",
+    fcmResetBtn: "Reset"
   }
 };
 
@@ -546,6 +556,8 @@ const state = {
   turnCredential: localStorage.getItem("shieldsync_turn_cred") || "",
   turnForceTcp: localStorage.getItem("shieldsync_turn_force_tcp") !== "0",
   unsubTurnConfig: null,
+  fcmWorkerUrl: localStorage.getItem("shieldsync_fcm_worker_url") || "",
+  unsubPushConfig: null,
   captureInFlightUntilMs: 0
 };
 
@@ -715,6 +727,7 @@ function buildFullRtcDiagReport() {
       ? `SelectedDevice: id=${dev.id} name="${dev.deviceName || ""}" model="${dev.deviceModel || ""}" ver=v${dev.appVersionName || "?"}(${dev.appVersionCode || 0}) online=${dev.online} effectiveOnline=${isDeviceOnline(dev)} hbAgeSec=${hbAgeSec} paused=${!!dev.pausedByOwner} frozen=${!!dev.commandsFrozen} siren=${!!dev.sirenActive} flash=${!!dev.flashlightOn} screenOn=${dev.screenOn !== false} locked=${!!dev.deviceLocked} netType=${dev.networkType || "?"}`
       : "SelectedDevice: NONE",
     `CurrentRtcState: mode=${state.rtcMode} conn=${state.rtcConnState} session=${state.rtcSessionId || "none"} connectedOnce=${state.rtcConnectedOnce} sentCands=${state.rtcSentCandCount} remoteApplied=${state.rtcAppliedCandidates.size} backupLiveDev=${state.useBackupLiveDeviceId || "none"}`,
+    `FcmWake: workerConfigured=${Boolean(state.fcmWorkerUrl)} devHasToken=${Boolean(dev?.fcmToken)}`,
     pc
       ? `PeerConnection: sig=${pc.signalingState} iceGather=${pc.iceGatheringState} iceConn=${pc.iceConnectionState} conn=${pc.connectionState} dc=${dc ? `${dc.label}:${dc.readyState}` : "none"}`
       : "PeerConnection: NONE",
@@ -1092,9 +1105,15 @@ function applyTranslations() {
     setText("btn-save-turn-config", t.turnSaveBtn);
     setText("btn-clear-turn-config", t.turnResetBtn);
     setText("lbl-turn-force-tcp", t.turnForceTcpLabel);
+    setText("lbl-fcm-setup-title", t.fcmSetupTitle);
+    setText("lbl-fcm-setup-desc", t.fcmSetupDesc);
+    setText("btn-save-fcm-config", t.fcmSaveBtn);
+    setText("btn-test-fcm-config", t.fcmTestBtn);
+    setText("btn-clear-fcm-config", t.fcmResetBtn);
     renderRtcDiagPanel();
     updateBackupAuthButton();
     updateTurnConfigUi();
+    updateFcmConfigUi();
 
     setText("lbl-global-updater-title", t.updaterTitle);
     setText("lbl-global-updater-sub", t.updaterSub);
@@ -1265,6 +1284,10 @@ function clearAllListeners() {
     try { state.unsubTurnConfig(); } catch (_) {}
     state.unsubTurnConfig = null;
   }
+  if (state.unsubPushConfig) {
+    try { state.unsubPushConfig(); } catch (_) {}
+    state.unsubPushConfig = null;
+  }
   clearAllPendingFlashlights();
   clearAllPendingSirens();
   state.recentCommands = [];
@@ -1370,6 +1393,167 @@ async function clearTurnConfig() {
     await deleteDoc(doc(db, "turn_configs", state.user.uid)).catch(() => {});
   }
   showToast(state.lang === "BN" ? "TURN সেটিংস রিসেট হয়েছে" : "TURN settings cleared");
+}
+
+function normalizeValidWorkerUrl(raw) {
+  const trimmed = String(raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  if (trimmed.length > 300) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (!parsed.hostname || parsed.username || parsed.password) return null;
+    return `${parsed.protocol}//${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+function updateFcmConfigUi() {
+  const hasWorker = Boolean(normalizeValidWorkerUrl(state.fcmWorkerUrl));
+  const badge = $("badge-fcm-state");
+  if (badge) {
+    badge.textContent = hasWorker ? "ACTIVE" : "Not Set";
+    badge.className = `pill-badge mono ${hasWorker ? "badge-emerald" : "badge-amber"}`;
+  }
+  const input = $("input-fcm-worker-url");
+  if (input && document.activeElement !== input) {
+    input.value = state.fcmWorkerUrl || "";
+  }
+}
+
+function subscribePushConfig(user) {
+  if (state.unsubPushConfig) {
+    try { state.unsubPushConfig(); } catch (_) {}
+    state.unsubPushConfig = null;
+  }
+  if (!user) return;
+  updateFcmConfigUi();
+  state.unsubPushConfig = onSnapshot(
+    doc(db, "push_configs", user.uid),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() || {};
+        const valid = normalizeValidWorkerUrl(data.workerUrl || "");
+        state.fcmWorkerUrl = valid || "";
+        if (state.fcmWorkerUrl) localStorage.setItem("shieldsync_fcm_worker_url", state.fcmWorkerUrl);
+        else localStorage.removeItem("shieldsync_fcm_worker_url");
+      }
+      updateFcmConfigUi();
+    },
+    () => {
+      updateFcmConfigUi();
+    }
+  );
+}
+
+async function saveFcmConfig() {
+  const raw = ($("input-fcm-worker-url")?.value || "").trim();
+  const normalized = normalizeValidWorkerUrl(raw);
+  if (!normalized) {
+    showToast(
+      state.lang === "BN"
+        ? "সঠিক HTTPS Worker URL দিন (যেমন: https://atr-wake-push.xxx.workers.dev)"
+        : "Enter a valid HTTPS Worker URL (e.g. https://atr-wake-push.xxx.workers.dev)"
+    );
+    return;
+  }
+  state.fcmWorkerUrl = normalized;
+  localStorage.setItem("shieldsync_fcm_worker_url", normalized);
+  updateFcmConfigUi();
+  if ($("fcm-setup-accordion")) $("fcm-setup-accordion").open = false;
+
+  if (state.user) {
+    try {
+      await setDoc(doc(db, "push_configs", state.user.uid), {
+        adminUid: state.user.uid,
+        workerUrl: normalized,
+        updatedAt: serverTimestamp()
+      });
+      showToast(state.lang === "BN" ? "✓ FCM Wake Push চালু ও অ্যাকাউন্টে সিঙ্ক হয়েছে!" : "✓ FCM Wake Push saved & synced!");
+    } catch (err) {
+      showToast(state.lang === "BN" ? "✓ ব্রাউজারে সেভ হয়েছে (সিঙ্ক হয়নি: " + formatFirestoreError(err) + ")" : "Saved locally: " + formatFirestoreError(err));
+    }
+  }
+}
+
+async function clearFcmConfig() {
+  state.fcmWorkerUrl = "";
+  localStorage.removeItem("shieldsync_fcm_worker_url");
+  if ($("input-fcm-worker-url")) $("input-fcm-worker-url").value = "";
+  updateFcmConfigUi();
+  if (state.user) {
+    await deleteDoc(doc(db, "push_configs", state.user.uid)).catch(() => {});
+  }
+  showToast(state.lang === "BN" ? "FCM Wake Push রিসেট হয়েছে" : "FCM Wake Push settings cleared");
+}
+
+async function testFcmWorkerHealth() {
+  const candidate = normalizeValidWorkerUrl($("input-fcm-worker-url")?.value || state.fcmWorkerUrl);
+  if (!candidate) {
+    showToast(state.lang === "BN" ? "আগে সঠিক Worker URL দিন" : "Enter a valid Worker URL first");
+    return;
+  }
+  const btn = $("btn-test-fcm-config");
+  if (btn) btn.disabled = true;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(`${candidate}/health`, { method: "GET", signal: controller.signal });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.ok) {
+      if (data.configured) {
+        showToast(state.lang === "BN" ? "✓ Worker অনলাইন ও Firebase Secret সেট আছে!" : "✓ Worker online & Firebase Secret configured!");
+      } else {
+        showToast(state.lang === "BN" ? "⚠️ Worker চালু আছে, কিন্তু FIREBASE_SERVICE_ACCOUNT Secret যোগ করা হয়নি" : "⚠️ Worker reachable, but FIREBASE_SERVICE_ACCOUNT secret is missing");
+      }
+    } else {
+      showToast(state.lang === "BN" ? `⚠️ Worker রেসপন্স পাওয়া যায়নি (HTTP ${res.status})` : `⚠️ Worker health check failed (HTTP ${res.status})`);
+    }
+  } catch (err) {
+    showToast(state.lang === "BN" ? "⚠️ Worker-এ সংযোগ হয়নি (URL বা CORS চেক করুন)" : "⚠️ Could not reach Worker (check URL/CORS)");
+  } finally {
+    clearTimeout(timer);
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function triggerFcmWakePush(dev, cmdId, cmdType) {
+  const workerUrl = normalizeValidWorkerUrl(state.fcmWorkerUrl);
+  if (!workerUrl || !dev || !state.user || !cmdId) return;
+  if (dev.pausedByOwner || dev.commandsFrozen) return;
+  if (!dev.fcmToken) {
+    appendRtcDiag("FCM_WAKE_SKIP", `${cmdType} skipped: device has no fcmToken yet (update receiver to v3.4+)`);
+    return;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const idToken = await state.user.getIdToken();
+    const res = await fetch(workerUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        deviceId: dev.id,
+        commandId: cmdId,
+        cmdType: String(cmdType || "WAKE_CMD").toUpperCase()
+      }),
+      signal: controller.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.sent) {
+      appendRtcDiag("FCM_WAKE_OK", `High-priority push sent for ${cmdType} (${cmdId})`);
+    } else {
+      appendRtcDiag("FCM_WAKE_INFO", `Push not sent for ${cmdType}: ${data?.reason || data?.error || `HTTP_${res.status}`}`);
+    }
+  } catch (err) {
+    appendRtcDiag("FCM_WAKE_ERR", `Wake push failed for ${cmdType}: ${err?.name === "AbortError" ? "timeout" : (err?.message || "network")}`);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function buildIceServers() {
@@ -3671,6 +3855,7 @@ async function sendCommand(
       updatedAt: serverTimestamp()
     });
     appendRtcDiag("CMD_WRITTEN", `${type} (${cmdId}) saved to Firestore`);
+    triggerFcmWakePush(dev, cmdId, type);
     if (!silentToast) {
       showToast(state.lang === "BN" ? `কমান্ড পাঠানো হয়েছে: ${type}` : `Sent: ${type}`);
     }
@@ -5222,6 +5407,7 @@ async function sendCommandToSpecificDevice(dev, type, { stream = "", intValue = 
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   });
+  triggerFcmWakePush(dev, cmdId, type);
   return true;
 }
 
@@ -5291,6 +5477,9 @@ function bindEvents() {
       localStorage.removeItem("shieldsync_turn_user");
       localStorage.removeItem("shieldsync_turn_cred");
       updateTurnConfigUi();
+      state.fcmWorkerUrl = "";
+      localStorage.removeItem("shieldsync_fcm_worker_url");
+      updateFcmConfigUi();
       state.googleIdToken = "";
       sessionStorage.removeItem("atr_google_id_token");
       await signOut(backupAuth).catch(() => {});
@@ -5598,6 +5787,9 @@ function bindEvents() {
     on("btn-clear-rtc-log", "onclick", clearRtcDiag);
     on("btn-save-turn-config", "onclick", saveTurnConfig);
     on("btn-clear-turn-config", "onclick", clearTurnConfig);
+    on("btn-save-fcm-config", "onclick", saveFcmConfig);
+    on("btn-test-fcm-config", "onclick", testFcmWorkerHealth);
+    on("btn-clear-fcm-config", "onclick", clearFcmConfig);
     on("chk-turn-force-tcp", "onchange", (e) => {
       state.turnForceTcp = Boolean(e?.target?.checked);
       localStorage.setItem("shieldsync_turn_force_tcp", state.turnForceTcp ? "1" : "0");
@@ -5778,6 +5970,7 @@ onAuthStateChanged(auth, (user) => {
     }
     ensurePersistentPairingCode(user);
     subscribeTurnConfig(user);
+    subscribePushConfig(user);
     subscribeAdminDevices(user);
     if (state.selectedDeviceId) {
       subscribeSelectedDeviceStreams(state.selectedDeviceId);

@@ -452,6 +452,27 @@
               </details>
             </div>
 
+            <!-- Free FCM High-Priority Wake Push Setup (Cloudflare Workers — no credit card / no Blaze needed) -->
+            <div class="glass-card stack-gap">
+              <details id="fcm-setup-accordion" class="local-help-accordion">
+                <summary class="row-between wrap-gap" style="cursor:pointer;">
+                  <span id="lbl-fcm-setup-title">🔔 FCM Wake Push সেটআপ (স্লিপ ফোন জাগাতে — ফ্রি, কার্ড ছাড়া)</span>
+                  <span id="badge-fcm-state" class="pill-badge badge-amber mono">Not Set</span>
+                </summary>
+                <div class="stack-xs" style="margin-top:12px;">
+                  <p id="lbl-fcm-setup-desc" class="card-desc"></p>
+                  <label for="input-fcm-worker-url" class="stat-label" id="lbl-fcm-worker-url">Cloudflare Worker URL</label>
+                  <input id="input-fcm-worker-url" class="glass-input mono" type="url" placeholder="https://atr-wake-push.your-name.workers.dev" autocomplete="off" />
+
+                  <div class="row-gap wrap-gap" style="margin-top:6px;">
+                    <button id="btn-save-fcm-config" class="btn btn-primary flex-1" type="button">✓ সেভ ও চালু করুন</button>
+                    <button id="btn-test-fcm-config" class="btn btn-outline" type="button">টেস্ট</button>
+                    <button id="btn-clear-fcm-config" class="btn btn-outline" type="button">রিসেট</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+
             <!-- Video Quality, FPS & Bitrate Profiles -->
             <div class="glass-card stack-gap">
               <div class="row-between wrap-gap">
@@ -929,6 +950,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=3.6"></script>
+  <script type="module" src="./app.js?v=3.7"></script>
 </body>
 </html>
