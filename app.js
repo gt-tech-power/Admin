@@ -727,7 +727,7 @@ function buildFullRtcDiagReport() {
       ? `SelectedDevice: id=${dev.id} name="${dev.deviceName || ""}" model="${dev.deviceModel || ""}" ver=v${dev.appVersionName || "?"}(${dev.appVersionCode || 0}) online=${dev.online} effectiveOnline=${isDeviceOnline(dev)} hbAgeSec=${hbAgeSec} paused=${!!dev.pausedByOwner} frozen=${!!dev.commandsFrozen} siren=${!!dev.sirenActive} flash=${!!dev.flashlightOn} screenOn=${dev.screenOn !== false} locked=${!!dev.deviceLocked} netType=${dev.networkType || "?"}`
       : "SelectedDevice: NONE",
     `CurrentRtcState: mode=${state.rtcMode} conn=${state.rtcConnState} session=${state.rtcSessionId || "none"} connectedOnce=${state.rtcConnectedOnce} sentCands=${state.rtcSentCandCount} remoteApplied=${state.rtcAppliedCandidates.size} backupLiveDev=${state.useBackupLiveDeviceId || "none"}`,
-    `FcmWake: workerConfigured=${Boolean(state.fcmWorkerUrl)} devHasToken=${Boolean(dev?.fcmToken)}`,
+    `FcmWake: workerConfigured=${Boolean(state.fcmWorkerUrl)} devHasToken=${Boolean(dev?.fcmToken)} lastWakeAckAgeSec=${dev?.lastFcmWakeAtMs ? Math.round((Date.now() - Number(dev.lastFcmWakeAtMs)) / 1000) : "none"}`,
     pc
       ? `PeerConnection: sig=${pc.signalingState} iceGather=${pc.iceGatheringState} iceConn=${pc.iceConnectionState} conn=${pc.connectionState} dc=${dc ? `${dc.label}:${dc.readyState}` : "none"}`
       : "PeerConnection: NONE",
@@ -4267,7 +4267,7 @@ async function startWebRtcSession({
   };
 
   const needVideo = ["CAMERA_BACK", "CAMERA_FRONT", "SCREEN"].includes(mode);
-  const needAudio = ["CAMERA_BACK", "CAMERA_FRONT", "SCREEN", "AUDIO_ONLY"].includes(mode);
+  const needAudio = ["CAMERA_BACK", "CAMERA_FRONT", "SCREEN", "AUDIO_ONLY", "SCREENSHOT_VIEW"].includes(mode);
   if (needVideo) pc.addTransceiver("video", { direction: "recvonly" });
   if (needAudio) pc.addTransceiver("audio", { direction: "recvonly" });
   appendRtcDiag("RTC_TRANSCEIVER", `needVideo=${needVideo} needAudio=${needAudio}`);
